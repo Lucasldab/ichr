@@ -1,8 +1,8 @@
-//! Argument resolution for VERS-04.
+//! Argument resolution.
 //!
 //! Collapses both Mojang JSON argument formats into a flat `Vec<String>`
 //! of ordered tokens. Token substitution (`${auth_player_name}` etc.) is
-//! Phase 3; this function ONLY handles:
+//! done by the launcher; this function ONLY handles:
 //!   - legacy `minecraftArguments` (pre-1.13): split on ASCII whitespace
 //!   - modern `arguments.game` / `arguments.jvm` (1.13+): iterate each
 //!     `ArgumentEntry`, emit plain strings, evaluate `Conditional` rules
@@ -28,9 +28,9 @@ pub fn resolve_game_args(version: &ResolvedVersion, ctx: &RuleContext) -> Vec<St
 /// Resolve the ordered list of JVM-arg tokens for a given rule context.
 ///
 /// Pre-1.13 versions have NO `arguments.jvm` block in their JSON. The
-/// launcher (Phase 3) supplies the canonical legacy set (-cp / -Djava.library.path
-/// / etc.) at launch time. For Phase 2, when the version provides no JVM
-/// args, return an empty Vec -- Phase 3 will fall back to its hard-coded
+/// launcher supplies the canonical legacy set (-cp / -Djava.library.path
+/// / etc.) at launch time. When the version provides no JVM
+/// args, return an empty Vec -- the launcher falls back to its hard-coded
 /// legacy baseline if the returned vec is empty.
 pub fn resolve_jvm_args(version: &ResolvedVersion, ctx: &RuleContext) -> Vec<String> {
     if let Some(args) = version.arguments.as_ref() {

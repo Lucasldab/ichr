@@ -1,6 +1,6 @@
-//! Account domain types. Phase 4 fleshes out the Microsoft-auth shape;
+//! Account domain types. Describes the Microsoft-auth shape;
 //! the Offline case is retained as `AccountKind::Offline` for the
-//! `AuthContext::Offline { username }` launcher path (Phase 3 legacy).
+//! `AuthContext::Offline { username }` launcher path (legacy).
 //!
 //! An `Account` always represents a **Microsoft account** on disk. Offline
 //! launches never persist an `Account`; they use the instance display_name

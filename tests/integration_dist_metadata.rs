@@ -1,5 +1,5 @@
 //! Integration test pinning Cargo.toml [package] metadata for crates.io publish.
-//! Covers DIST-01 (cargo install / cargo publish metadata).
+//! Covers cargo install / cargo publish metadata.
 
 use std::process::Command;
 

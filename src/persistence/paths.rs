@@ -12,7 +12,6 @@
 //! `directories` crate). We accept this suffix rather than stripping it --
 //! stripping risks diverging from the crate's own `config_dir`/`cache_dir`
 //! layout and ratatui apps never expose these paths to end users.
-//! See `.planning/research/PITFALLS.md` (Pitfall 6) for the rationale.
 
 use std::path::{Path, PathBuf};
 
@@ -188,7 +187,7 @@ impl AppPaths {
     /// Per-instance log file for Minecraft stdout/stderr drain.
     /// Path: `{data_dir}/instances/{slug}/logs/ichr.log`.
     /// The file is APPENDED at each launch; sessions are separated by a
-    /// timestamped header written by `launcher::spawn` (plan 03-03).
+    /// timestamped header written by `launcher::spawn`.
     /// Minecraft's own `logs/latest.log` is a separate file managed by
     /// Minecraft's own log4j config -- do not conflate.
     pub fn instance_log_file(&self, slug: &str) -> PathBuf {
@@ -213,9 +212,7 @@ impl AppPaths {
 
     /// Convenience alias for `runtime_dir()`.
     ///
-    /// Phase 1 created `runtime_dir()` as a placeholder; Phase 5 reuses
-    /// the same path for managed JREs rather than nesting deeper.
-    /// See `.planning/phases/05-java-runtime-management/05-RESEARCH.md` §Pattern 6.
+    /// Managed JREs reuse the `runtime_dir()` path rather than nesting deeper.
     pub fn jres_dir(&self) -> PathBuf {
         self.runtime_dir()
     }
@@ -248,7 +245,7 @@ impl AppPaths {
     }
 
     // -------------------------------------------------------------------
-    // Icon cache (Phase 13)
+    // Icon cache
     // -------------------------------------------------------------------
 
     /// Directory holding cached project icons for a single source:

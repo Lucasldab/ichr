@@ -209,7 +209,7 @@ async fn live_neoforge_install_1_21_4() {
     );
 }
 
-/// GAP-7-B canary -- exercises the LIVE JSON endpoint (no env override).
+/// Canary -- exercises the LIVE JSON endpoint (no env override).
 ///
 /// Capture command (re-run if upstream shape drifts):
 ///     curl -s 'https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge'
@@ -219,8 +219,8 @@ async fn live_neoforge_install_1_21_4() {
 ///   1. Re-run the capture command above and inspect the response shape.
 ///   2. If `isSnapshot` is missing or renamed, update
 ///      `src/loader/neoforge_meta.rs::list_loader_versions::VersionsResponse`.
-///   3. Re-capture `tests/fixtures/neoforge_meta_versions.json` (Phase 7.1-01
-///      docs the exact `python3 -c` trim command).
+///   3. Re-capture `tests/fixtures/neoforge_meta_versions.json` (trimmed to the
+///      entries the unit tests need).
 #[tokio::test]
 #[ignore = "requires internet access -- see module docs"]
 async fn live_neoforge_meta_lists_versions() {
@@ -260,10 +260,10 @@ async fn live_neoforge_meta_lists_versions() {
     }
 }
 
-/// GAP-7-C end-to-end pin -- asserts NeoForge install for MC 1.21.4
-/// reaches 100% progress (NOT just `Ok(())`). The round-1 GAP-7-C
-/// trigger panicked at 85% with `InvalidMavenCoord { coord: "net.neoforged:mergetool:2.0.0:api" }`;
-/// post-07.2-02 the install reaches 100% and writes the manifest.
+/// End-to-end pin -- asserts NeoForge install for MC 1.21.4
+/// reaches 100% progress (NOT just `Ok(())`). An earlier bug panicked at 85%
+/// with `InvalidMavenCoord { coord: "net.neoforged:mergetool:2.0.0:api" }`;
+/// now the install reaches 100% and writes the manifest.
 ///
 /// This test is ADDITIVE to `live_neoforge_install_1_21_4` (which
 /// asserts Ok-result + manifest + libraries dir + log file). The
@@ -274,7 +274,7 @@ async fn live_neoforge_meta_lists_versions() {
 ///
 /// Capture command if upstream NeoForge JSON shape drifts (rare):
 ///     curl -s 'https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge'
-/// Re-capture `tests/fixtures/neoforge_meta_versions.json` per 07.1-01.
+/// Re-capture `tests/fixtures/neoforge_meta_versions.json`
 #[tokio::test]
 #[ignore = "requires internet access -- see module docs"]
 async fn live_neoforge_install_1_21_4_reaches_100_percent() {
@@ -354,9 +354,8 @@ async fn live_neoforge_install_1_21_4_reaches_100_percent() {
         }
     });
 
-    // 6) Run install. Pre-07.2-02 panics inside harvest with
-    //    InvalidMavenCoord { coord: "net.neoforged:mergetool:2.0.0:api" };
-    //    post-07.2-02 reaches 100%.
+    // 6) Run install. The old bug panicked inside harvest with
+    //    InvalidMavenCoord { coord: "net.neoforged:mergetool:2.0.0:api" }.
     let r = svc
         .install_loader(
             &paths,

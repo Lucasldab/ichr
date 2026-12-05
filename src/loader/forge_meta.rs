@@ -1,6 +1,6 @@
 //! Forge meta API HTTP client.
 //!
-//! Endpoints (verified 2026-05-06 -- see 07-RESEARCH.md §Forge Endpoint Reference):
+//! Endpoints (verified 2026-05-06):
 //!   GET https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml
 //!   GET https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json
 //!   GET https://maven.minecraftforge.net/net/minecraftforge/forge/{mc}-{forge}/forge-{mc}-{forge}-installer.jar
@@ -147,7 +147,7 @@ impl ForgeMetaClient {
         // 2. Extract all versions (returns empty Vec on malformed/empty XML -- not an error)
         let all = maven_metadata::extract_versions(&xml);
 
-        // 3. Fetch promotions (best-effort -- empty on failure, D-05 graceful degradation)
+        // 3. Fetch promotions (best-effort -- empty on failure, graceful degradation)
         let promotions = self.fetch_promotions().await.unwrap_or_default();
 
         // 4. Filter by MC prefix, strip prefix to get bare Forge version, apply stable
@@ -419,7 +419,7 @@ mod tests {
             .expect("ok -- empty is not an error");
         assert!(
             r.is_empty(),
-            "malformed XML => empty list (D-05 graceful state): {r:?}"
+            "malformed XML => empty list (graceful state): {r:?}"
         );
     }
 

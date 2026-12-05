@@ -422,7 +422,7 @@ fn extract_zip_blocking(bytes: Vec<u8>, dest_dir: &Path) -> Result<(), AppError>
 
 /// Compute SHA-256 hex of `bytes` (lowercase, 64 chars).
 ///
-/// Adoptium uses SHA-256 (not SHA-1). See Pitfall 5 in 05-RESEARCH.md.
+/// Adoptium uses SHA-256 (not SHA-1).
 fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().fold(String::with_capacity(64), |mut s, b| {

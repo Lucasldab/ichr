@@ -1,5 +1,5 @@
 //! Integration test pinning embed-manifest 1.5.0 builder defaults.
-//! Covers PLAT-04 (Windows longPathAware manifest embed via build.rs).
+//! Covers the Windows longPathAware manifest embed via build.rs.
 
 use embed_manifest::new_manifest;
 
@@ -54,7 +54,7 @@ fn build_rs_is_no_op_on_linux() {
 
 /// Windows-host smoke: after `cargo build --release` on Windows, the
 /// expected binary path exists. PE manifest section verification is
-/// part of HUMAN-UAT (12-HUMAN-UAT.md step 1) -- too heavy for an
+/// a manual release check -- too heavy for an
 /// integration test. This test only confirms the build pipeline
 /// produces a binary at the conventional location.
 #[cfg(target_os = "windows")]

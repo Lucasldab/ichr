@@ -2,7 +2,7 @@
 //! and version-JSON arg resolution into a single `LaunchCommand` struct.
 //! No I/O, no async, no process spawning.
 //!
-//! The spawn layer (`src/launcher/spawn.rs`, plan 03-03) consumes `LaunchCommand`
+//! The spawn layer (`src/launcher/spawn.rs`) consumes `LaunchCommand`
 //! and passes its fields directly to `tokio::process::Command::args`.
 
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ const LEGACY_JVM_ARGS: &[&str] = &[
 /// A fully-resolved JVM launch command -- everything needed to spawn Minecraft
 /// except stdio wiring and process management.
 ///
-/// Fields are intentionally public so plan 03-03 (`spawn`) can consume them
+/// Fields are intentionally public so `spawn` can consume them
 /// without extra accessors.
 #[derive(Debug, Clone)]
 pub struct LaunchCommand {

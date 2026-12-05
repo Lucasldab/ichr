@@ -1,8 +1,7 @@
 //! Platform detection: architecture and OS identity.
 //!
 //! These types are consumed by the Mojang library rule evaluator
-//! (added in Phase 2) to decide which native classifiers to download.
-//! See `.planning/research/PITFALLS.md` Pitfall 3 for the rule semantics.
+//! to decide which native classifiers to download.
 
 /// CPU architecture of the running process. Values are compile-time
 /// (from `std::env::consts::ARCH`), which is the correct source for

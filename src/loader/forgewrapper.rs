@@ -3,10 +3,9 @@
 //! Vendored from https://github.com/ZekerZhayard/ForgeWrapper at tag `1.6.0`
 //! (see `assets/forge_wrapper/README.md` for SHA-256 + license attribution).
 //!
-//! At launch time (Phase 12 -- deferred), the wrapper's `Main` class is the
-//! JVM entry point. Install time (Phase 7) does NOT use ForgeWrapper as of
-//! 07.3-01 (GAP-7-A-v3): ForgeWrapper `Main` is a LAUNCH-time entry point
-//! that reads Mojang launch argv (`--fml.mcVersion`, `--launchTarget`, etc.)
+//! At launch time (not yet wired), the wrapper's `Main` class is the
+//! JVM entry point. Install time does NOT use ForgeWrapper:
+//! its `Main` is a LAUNCH-time entry point that reads Mojang launch argv (`--fml.mcVersion`, `--launchTarget`, etc.)
 //! at Main.java:28 and cannot be invoked at install time (empty argv →
 //! IndexOutOfBoundsException). The install path instead invokes the official
 //! Forge/NeoForge installer JAR directly:
@@ -19,7 +18,7 @@
 //!      --install-client <staging>     # NeoForge (canonical; both accepted)
 //! ```
 //!
-//! Launch-time wiring (Phase 12) supplies `FORGE_WRAPPER_MAIN_CLASS` as the
+//! Launch-time wiring supplies `FORGE_WRAPPER_MAIN_CLASS` as the
 //! version JSON `mainClass` override.
 
 use std::path::PathBuf;
@@ -35,8 +34,7 @@ pub const FORGE_WRAPPER_JAR: &[u8] =
 /// Expected SHA-256 (lowercase hex) -- must match the file in
 /// `assets/forge_wrapper/`. Updated by the vendor task.
 ///
-/// [Rule 1 deviation note]: The plan used a fictional "mmc4" tag (~85KB);
-/// actual ForgeWrapper 1.6.0 is 28,679 bytes. SHA-256 updated accordingly.
+/// The jar is ForgeWrapper 1.6.0 (28,679 bytes).
 pub const FORGE_WRAPPER_SHA256: &str =
     "1dabf6d0fdb376fbae0f8db61de17ab73fb0d5b19b104d14d4eb29906a1c2cd6";
 
@@ -44,9 +42,8 @@ pub const FORGE_WRAPPER_SHA256: &str =
 pub const FORGE_WRAPPER_FILENAME: &str = "ForgeWrapper-mmc4.jar";
 
 /// Fully-qualified ForgeWrapper entry-point class -- used ONLY at LAUNCH
-/// time (Phase 12). Install-time invocation does NOT route through
-/// ForgeWrapper as of 07.3-01 (see GAP-7-A-v3 in 07-UAT.md and
-/// `.planning/debug/forge-installer-deep-bytecode-diagnosis.md`).
+/// time. Install-time invocation does NOT route through
+/// ForgeWrapper.
 ///
 /// Main is the LAUNCH-time entry point: it parses Mojang launch argv
 /// (`--fml.mcVersion`, `--launchTarget`, etc.) at `Main.java:28`
@@ -57,7 +54,7 @@ pub const FORGE_WRAPPER_FILENAME: &str = "ForgeWrapper-mmc4.jar";
 /// `mainClass.main(args)`. It has NO install-only mode and CANNOT be
 /// invoked at install time (empty argv → IndexOutOfBoundsException).
 ///
-/// At launch time (Phase 12 -- deferred): used as the `mainClass` field
+/// At launch time (not yet wired): used as the `mainClass` field
 /// in the produced version JSON when launching modded MC. `Main` then
 /// resolves modlauncher via `setupBootstrapLauncher` and reflectively
 /// invokes the modded game.
@@ -71,9 +68,7 @@ pub const FORGE_WRAPPER_FILENAME: &str = "ForgeWrapper-mmc4.jar";
 /// `src/loader/service.rs::install_subprocess_loader` Step 4.
 ///
 /// `#[allow(dead_code)]` is re-applied because no current code consumes
-/// this constant (Phase 12 will be the first consumer). Round-2 (07.1-02)
-/// removed the attribute when service.rs briefly consumed the constant;
-/// 07.3-01 removes that consumer and the attribute returns.
+/// this constant (launch-time wiring will be the first consumer).
 #[allow(dead_code)]
 pub const FORGE_WRAPPER_MAIN_CLASS: &str = "io.github.zekerzhayard.forgewrapper.installer.Main";
 
@@ -118,8 +113,7 @@ mod tests {
 
     #[test]
     fn test_embedded_bytes_non_empty() {
-        // Rule 1 deviation: plan asserted >50_000 bytes but actual ForgeWrapper
-        // 1.6.0 is 28,679 bytes. Threshold adjusted to >20_000 to match reality.
+        // ForgeWrapper 1.6.0 is 28,679 bytes; the threshold is a sanity floor.
         assert!(
             FORGE_WRAPPER_JAR.len() > 20_000,
             "ForgeWrapper jar suspiciously small: {} bytes",

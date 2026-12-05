@@ -1,10 +1,6 @@
 //! Windows @argfile writer -- pure file-write used by the launch service on
 //! Windows to bypass `CreateProcess` command-line length limits (MAX_PATH).
 //!
-//! See `.planning/research/PITFALLS.md` Pitfall 14 and
-//! `.planning/phases/03-launcher-process-and-offline-launch/03-RESEARCH.md`
-//! §"Pattern 5: Windows @argfile" for format rules.
-//!
 //! Format (Java 9+ @argfile spec):
 //! - One argument per line.
 //! - If an argument contains a space or a double-quote, wrap it in double-quotes

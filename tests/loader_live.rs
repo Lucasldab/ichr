@@ -80,7 +80,7 @@ async fn live_fabric_install_1_21_4() {
         vjson.display()
     );
 
-    // Manifest now has loader set with the profile.id verbatim (Pitfall 7)
+    // Manifest now has loader set with the profile.id verbatim
     let m = ichr::instance::store::read_instance_manifest(&paths, slug)
         .await
         .unwrap();
@@ -158,7 +158,7 @@ async fn live_quilt_install_1_21_4() {
     );
     assert_eq!(loader.version, loader_version);
 
-    // The version JSON file must exist at the directory matching version_id verbatim (Pitfall 7)
+    // The version JSON file must exist at the directory matching version_id verbatim
     let vjson = paths.version_json(&loader.version_id);
     assert!(
         vjson.is_file(),

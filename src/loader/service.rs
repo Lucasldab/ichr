@@ -2,8 +2,6 @@
 //! and persists `InstanceManifest.loader` via `instance::store`.
 //!
 //! Held as `Arc<LoaderService>` in `src/tui/run.rs` (mirrors `Arc<JavaService>`).
-//!
-//! See 06-RESEARCH.md §Loader Install Flow for the four-step pipeline.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -120,7 +118,7 @@ impl LoaderService {
     /// Wave 5 wires up proper JRE resolution in `run.rs`.
     ///
     /// Cancellation: token checked at every await; returns `LoaderError::Cancelled`
-    /// without modifying instance.json (atomicity invariant -- Pitfall 7).
+    /// without modifying instance.json (atomicity invariant).
     #[allow(clippy::too_many_arguments)]
     #[tracing::instrument(skip_all, fields(slug = %slug, loader = ?loader_type, version = %loader_version))]
     pub async fn install_loader(
@@ -137,7 +135,7 @@ impl LoaderService {
     ) -> Result<(), LoaderError> {
         match loader_type {
             LoaderType::Fabric | LoaderType::Quilt => {
-                // Existing Phase 6 pipeline -- `jre_path` is unused for HTTP-only loaders.
+                // Fabric/Quilt HTTP pipeline -- `jre_path` is unused for HTTP-only loaders.
                 let _ = jre_path;
                 install_loader_impl(
                     self,
@@ -230,7 +228,7 @@ async fn install_subprocess_loader(
     }
 
     // ------------------------------------------------------------------
-    // STEP 1 -- Re-attach pre-check (D-04)
+    // STEP 1 -- Re-attach pre-check
     // If predicted version JSON exists AND all declared libraries are on disk,
     // skip steps 2-5 and jump straight to manifest write.
     // ------------------------------------------------------------------
@@ -325,7 +323,7 @@ async fn install_subprocess_loader(
             .map_err(|e| LoaderError::InstallerJarFetch {
                 reason: format!("write {}: {e}", installer_dst.display()),
             })?;
-        // Best-effort: verify .sha1 sidecar when available (T-07-12, Pitfall 9).
+        // Best-effort: verify .sha1 sidecar when available.
         let sha_url = format!("{installer_url}.sha1");
         if let Ok(resp) = reqwest::get(&sha_url).await {
             if resp.status().is_success() {
@@ -373,10 +371,9 @@ async fn install_subprocess_loader(
         staging.populate_vanilla(paths, mc_version).await?;
         staging.write_launcher_profiles().await?;
         // NOTE: forgewrapper::ensure_extracted is NO LONGER called here.
-        // The wrapper is retained in the codebase for Phase 12 launch-time
+        // The wrapper is retained in the codebase for launch-time
         // wiring (the version JSON's `mainClass` override) but the install
-        // path no longer routes through ForgeWrapper at all. See GAP-7-A
-        // history below for why.
+        // path does not route through ForgeWrapper at all (see below).
 
         if token.is_cancelled() {
             return Err(LoaderError::Cancelled);
@@ -397,26 +394,14 @@ async fn install_subprocess_loader(
             let _ = tokio::fs::create_dir_all(parent).await;
         }
 
-        // GAP-7-A umbrella (single gap, FOUR rounds -- three retracted, one shipping):
-        //   round-1 (07-04, GAP-7-A): Main + no -D properties + bogus
-        //                              --installer=/--instance= flags →
-        //                              NoClassDefFoundError on modlauncher.
-        //                              Diagnosed as "wrong class".
-        //   round-2 (07.1-02, GAP-7-A-v2): swapped Main → Installer (no main()) →
-        //                                   "Main method not found in .Installer".
-        //                                   Diagnosed as "swap back, add -D props".
-        //   round-3 (07.2-01, GAP-7-A-v3): Main + three -Dforgewrapper.* +
-        //                                   no positional argv → IndexOutOfBoundsException
-        //                                   at Main.java:28
-        //                                   `argsList.get(argsList.indexOf("--fml.mcVersion") + 1)`
-        //                                   because Main expects Mojang LAUNCH argv.
-        //                                   Diagnosed via bytecode + JAR --help: ForgeWrapper
-        //                                   Main is launch-time-only; install must skip
-        //                                   ForgeWrapper entirely.
-        //   round-4 (07.3-01, this commit): drop ForgeWrapper at install-time;
-        //                                    invoke the official installer JAR directly.
+        // ForgeWrapper is deliberately NOT used at install time. Its `Main` is a
+        // launch-time entry point that parses Mojang launch argv (e.g.
+        // `argsList.get(argsList.indexOf("--fml.mcVersion") + 1)` at Main.java:28)
+        // and throws IndexOutOfBoundsException when invoked with the installer's
+        // empty argv; `Installer` has no `main()`. So the official installer JAR
+        // is invoked directly.
         //
-        // Recipe (verbatim from .planning/debug/forge-installer-deep-bytecode-diagnosis.md):
+        // Recipe:
         //
         //   <jre>/bin/java
         //     -Djava.awt.headless=true
@@ -426,13 +411,13 @@ async fn install_subprocess_loader(
         //     --install-client <staging_root_absolute_path>     # for ModloaderKind::NeoForge
         //                                                        # (canonical; NeoForge accepts both)
         //
-        // Pre-subprocess filesystem setup is UNCHANGED:
+        // Pre-subprocess filesystem setup:
         //   <staging>/launcher_profiles.json   (skeleton, by staging.write_launcher_profiles)
         //   <staging>/versions/<mc>/<mc>.json  (Mojang version JSON, by staging.populate_vanilla)
         //   <staging>/versions/<mc>/<mc>.jar   (Mojang client.jar, by staging.populate_vanilla;
         //                                       SHA-1 verified by the installer JAR's own checksum step)
         //
-        // The pre-flight `staging_vanilla_jar` try_exists check from 07.2-01 is REMOVED:
+        // No pre-flight `staging_vanilla_jar` existence check is done:
         // the installer's own SHA-1 verifier surfaces a clearer error if the staged
         // client.jar is missing or corrupt; the redundant Rust pre-flight masked
         // installer diagnostics. Empirical verification:
@@ -506,7 +491,7 @@ async fn install_subprocess_loader(
     };
 
     // ------------------------------------------------------------------
-    // STEP 6 -- Manifest write LAST (atomicity invariant -- Pitfall 7)
+    // STEP 6 -- Manifest write LAST (atomicity invariant)
     // The instance.json loader field is NEVER written if any step above
     // failed or was cancelled.
     // ------------------------------------------------------------------
@@ -603,7 +588,7 @@ async fn install_loader_impl(
     }
 
     // -----------------------------------------------------------------
-    // Re-attach pre-check (Open Question 1 lock-in):
+    // Re-attach pre-check:
     // If we can predict the version_id from the known Fabric/Quilt ID
     // format AND the version JSON + all library paths from a prior
     // install are present on disk, skip Steps 1-3 entirely (no HTTP
@@ -678,7 +663,7 @@ async fn install_loader_impl(
         }
         LoaderType::Quilt => {
             let p: QuiltProfile = svc.quilt.fetch_profile(mc_version, loader_version).await?;
-            // Quilt's no-hash invariant is parse-time (asserted by 06-04-01) --
+            // Quilt's no-hash invariant is parse-time (asserted by a Quilt client test) --
             // every sha1/sha256/sha512/md5 is already None on these entries.
             (p.id, p.raw_bytes, p.libraries, svc.quilt.http().clone())
         }
@@ -780,11 +765,11 @@ async fn install_loader_impl(
         // -----------------------------------------------------------
         check_cancel!();
         send_progress(95, "Writing version JSON".to_string()).await;
-        // Phase 8.4 GAP-LIBRARY-SHAPE-08 (round-4 BLOCKER closure): translate
+        // Translate
         // fabric-meta / quilt-meta wire shape to Mojang on-disk shape BEFORE
         // atomic_write. The launcher reads ONE shape (Mojang); the loader's
         // upstream API shape stops at this boundary. Forge/NeoForge harvests
-        // already write Mojang shape (07-RESEARCH.md §640) and pass through.
+        // already write Mojang shape and pass through.
         let mojang_bytes: Vec<u8> = match loader_type {
             LoaderType::Fabric => crate::loader::fabric::to_mojang_shape(&raw_bytes)?,
             LoaderType::Quilt => crate::loader::quilt::to_mojang_shape(&raw_bytes)?,
@@ -814,7 +799,7 @@ async fn install_loader_impl(
             LoaderType::NeoForge => ModloaderKind::NeoForge,
         },
         version: loader_version.to_string(),
-        version_id: profile_id.clone(), // VERBATIM from profile.id (Pitfall 7)
+        version_id: profile_id.clone(), // VERBATIM from profile.id
     });
     crate::instance::store::write_instance_manifest(paths, &manifest)
         .await
@@ -839,7 +824,7 @@ fn loader_label(t: LoaderType) -> &'static str {
 }
 
 /// Best-effort fallback Maven repo when a library entry omits its `url`.
-/// Per 06-RESEARCH.md, Fabric and Quilt profile entries occasionally
+/// Fabric and Quilt profile entries occasionally
 /// drop the field; we then fall back to the loader's primary repo.
 fn fallback_repo_for(name: &str) -> &'static str {
     if name.starts_with("org.quiltmc:") {
@@ -862,7 +847,7 @@ fn predict_version_id(loader_type: LoaderType, loader_version: &str, mc_version:
             format!("quilt-loader-{loader_version}-{mc_version}")
         }
         // Forge/NeoForge version IDs are determined by the installer output;
-        // this prediction is unused for them (07-03 pipeline harvests the real ID).
+        // this prediction is unused for them (the installer pipeline harvests the real ID).
         LoaderType::Forge => {
             format!("{mc_version}-forge-{loader_version}")
         }
@@ -874,7 +859,7 @@ fn predict_version_id(loader_type: LoaderType, loader_version: &str, mc_version:
 
 /// Try to perform a re-attach purely from on-disk state.
 ///
-/// Reads the on-disk version JSON, parses Mojang shape (Phase 8.4 invariant),
+/// Reads the on-disk version JSON, parses Mojang shape (always Mojang shape),
 /// extracts each library's maven coord (`name`), and checks the per-coord
 /// JAR exists. Returns `Some((version_id, libs))` on full presence; `None`
 /// otherwise. The returned LoaderLibrary entries have ONLY `name` populated
@@ -888,7 +873,7 @@ async fn try_reattach_from_disk(
     let version_json_path = paths.version_json(version_id);
     let bytes = tokio::fs::read(&version_json_path).await.ok()?;
 
-    // Phase 8.4 GAP-LIBRARY-SHAPE-08: on-disk JSON is now Mojang shape; the
+    // On-disk JSON is now Mojang shape; the
     // re-attach existence check only needs the maven coord (`name`) per library
     // entry -- derived path comes from maven_coord_to_path(&lib.name) below,
     // which is what download_one_library uses to write the file in the first
@@ -983,7 +968,7 @@ async fn download_one_library(
                 // Hash mismatch on existing file -- fall through to re-download.
             }
             None => {
-                // Quilt (or hashless Fabric entry): no hash → existence is sufficient (Pattern 6).
+                // Quilt (or hashless Fabric entry): no hash → existence is sufficient.
                 return Ok(());
             }
         }
@@ -1016,7 +1001,7 @@ async fn download_one_library(
         })?
         .to_vec();
 
-    // Verify SHA1 BEFORE writing -- fail fast (T-06-11).
+    // Verify SHA1 BEFORE writing -- fail fast.
     if let Some(expected) = &lib.sha1 {
         let got = sha1_hex(&bytes);
         if !got.eq_ignore_ascii_case(expected) {

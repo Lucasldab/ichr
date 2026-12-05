@@ -1,6 +1,6 @@
 //! Quilt meta API HTTP client.
 //!
-//! Endpoints (verified 2026-04-26 -- see 06-RESEARCH.md §API Reference):
+//! Endpoints (verified 2026-04-26):
 //!   GET /v3/versions/loader
 //!   GET /v3/versions/loader/{game_version}/{loader_version}/profile/json
 //!
@@ -34,11 +34,11 @@ struct QuiltLoaderItem {
 }
 
 // LoaderLibrary is the canonical shared type defined in src/loader/types.rs
-// by 06-01. Quilt parses every hash field (sha1/sha256/sha512/md5) as None
-// -- asserted by test_fetch_profile_no_hashes_on_libraries (06-04-01).
+// Quilt parses every hash field (sha1/sha256/sha512/md5) as None
+// -- asserted by test_fetch_profile_no_hashes_on_libraries.
 
 /// Parsed Quilt loader profile. `raw_bytes` is the verbatim API response,
-/// written verbatim to disk by 06-05 to preserve any future fields.
+/// written verbatim to disk to preserve any future fields.
 #[derive(Debug, Clone)]
 pub struct QuiltProfile {
     pub id: String,
@@ -191,11 +191,10 @@ impl QuiltMetaClient {
 // -----------------------------------------------------------------------
 // to_mojang_shape -- translate quilt-meta wire shape to Mojang on-disk shape.
 //
-// Phase 8.4 (round-4 BLOCKER closure GAP-LIBRARY-SHAPE-08). Quilt-meta
-// library entries are uniformly {name, url} (no upstream hashes -- verified
-// by test_fetch_profile_no_hashes_on_libraries / Pattern 6). The translated
+// Quilt-meta library entries are uniformly {name, url} (no upstream hashes --
+// verified by test_fetch_profile_no_hashes_on_libraries). The translated
 // entries emit downloads.artifact.sha1 = None and .size = None; the
-// launcher's LibraryArtifact has those fields as Option<_> per 8.4.
+// launcher's LibraryArtifact has those fields as Option<_>.
 //
 // Identical to fabric::to_mojang_shape modulo the default repo (Quilt
 // libraries default to the Quilt Maven; some pull from Fabric Maven).
@@ -417,7 +416,7 @@ mod tests {
 
         assert_eq!(p.id, "quilt-loader-0.30.0-beta.7-1.21.4");
         assert_eq!(p.libraries.len(), 2);
-        // Critical assertion per Pattern 6: Quilt has NO hashes (parse-time invariant).
+        // Critical assertion: Quilt has NO hashes (parse-time invariant).
         assert!(
             p.libraries[0].sha1.is_none(),
             "Quilt libs must NOT have sha1"
@@ -440,7 +439,7 @@ mod tests {
         assert!(p.libraries[1].sha256.is_none());
         assert!(p.libraries[1].sha512.is_none());
         assert!(p.libraries[1].md5.is_none());
-        // Pitfall 3: intermediary library is included as a regular library
+        // Intermediary library is included as a regular library
         assert_eq!(p.libraries[1].name, "net.fabricmc:intermediary:1.21.4");
         // Raw bytes are preserved for verbatim disk write
         assert!(p.raw_bytes.len() > 200);
@@ -495,7 +494,7 @@ mod tests {
 
     /// Real quilt-meta JSON sample BYTE-EQUIVALENT to a fragment of
     /// ~/.local/share/ichr/versions/quilt-loader-0.30.0-beta.7-1.20.4/
-    ///   quilt-loader-0.30.0-beta.7-1.20.4.json (round-4 FORBID #4).
+    ///   quilt-loader-0.30.0-beta.7-1.20.4.json (production shape only).
     const REAL_QUILT_META_BYTES: &[u8] = br#"{"id":"quilt-loader-0.30.0-beta.7-1.20.4","inheritsFrom":"1.20.4","type":"release","mainClass":"org.quiltmc.loader.impl.launch.knot.KnotClient","arguments":{"game":[]},"libraries":[{"name":"net.fabricmc:sponge-mixin:0.17.0+mixin.0.8.7","url":"https://maven.fabricmc.net/"},{"name":"org.quiltmc:quilt-json5:1.0.4+final","url":"https://maven.quiltmc.org/repository/release/"},{"name":"org.ow2.asm:asm:9.9","url":"https://maven.fabricmc.net/"},{"name":"org.quiltmc:quilt-loader:0.30.0-beta.7","url":"https://maven.quiltmc.org/repository/release/"}],"releaseTime":"2023-12-07T12:56:20+00:00","time":"2026-04-21T06:25:58+00:00"}"#;
 
     #[test]

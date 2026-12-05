@@ -96,7 +96,7 @@ pub fn parse_java_major(stderr: &str) -> Option<u32> {
 /// Accept when `found_major >= required_major`; reject with [`AppError::JavaMismatch`]
 /// when `found_major < required_major`.
 ///
-/// Note on forward-compatibility (Assumption A4 from research): newer Java is
+/// Note on forward-compatibility: newer Java is
 /// accepted for all vanilla MC versions. Modded 1.12.x on Java 21 may need
 /// additional `--add-opens` JVM flags -- that is handled in a future modloader
 /// phase, not here.

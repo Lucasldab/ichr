@@ -97,7 +97,7 @@ impl JavaService {
 
         // Derive required major and component hint from the version manifest.
         // Pre-1.17 MC manifests lack the `javaVersion` field → default to
-        // "jre-legacy" / Java 8 (research §Fallback inference).
+        // "jre-legacy" / Java 8.
         let (component_hint, required_major) = match &version.java_version {
             Some(jv) => (jv.component.clone(), jv.major_version),
             None => ("jre-legacy".to_string(), 8u32),
@@ -264,7 +264,7 @@ impl JavaService {
     }
 
     // -----------------------------------------------------------------------
-    // Install-time JRE resolver (D-06)
+    // Install-time JRE resolver
     // -----------------------------------------------------------------------
 
     /// Resolve a JRE path for installer subprocess use, given only the MC
@@ -272,7 +272,7 @@ impl JavaService {
     /// `paths.version_json(mc_version)` and delegates to `resolve_jre_for_launch`
     /// with a synthesized stub `InstanceManifest`.
     ///
-    /// Per 07-CONTEXT.md decision D-06: the same JRE that runs Minecraft for
+    /// The same JRE that runs Minecraft for
     /// MC version X.Y.Z is sufficient for running the Forge/NeoForge installer
     /// targeting that MC version (researcher cross-checked Forge installer
     /// JDK requirements against per-MC runtime JDKs for every era 1.13+).

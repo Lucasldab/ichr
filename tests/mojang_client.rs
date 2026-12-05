@@ -9,7 +9,7 @@ use ichr::mojang::cache::{
 };
 
 // ---------------------------------------------------------------------------
-// Task 2-03-01: Cache primitives
+// Cache primitives
 // ---------------------------------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread")]
@@ -126,7 +126,7 @@ async fn test_cache_fresh_within_ttl() {
 }
 
 // ---------------------------------------------------------------------------
-// Task 2-03-02 tests added after client implementation
+// Client tests
 // ---------------------------------------------------------------------------
 
 // These tests are in the same file but reference the client module.

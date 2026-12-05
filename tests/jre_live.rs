@@ -4,9 +4,6 @@
 //! Downloads a real Mojang-blessed JRE (`java-runtime-delta` for Java 21) into a
 //! temporary directory and asserts the final `bin/java[.exe]` executable exists.
 //! Requires internet access and ~150 MB free on the tempdir filesystem.
-//!
-//! Phase 5 sign-off on `05-VALIDATION.md` requires a successful run of this test
-//! (see VALIDATION.md Manual-Only Verifications and nyquist gate).
 
 use ichr::domain::platform::{Arch, OsName};
 use ichr::java::mapping::mojang_platform_key;

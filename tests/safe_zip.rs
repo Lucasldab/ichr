@@ -1,7 +1,7 @@
 //! Attack-vector test suite for `crate::util::safe_zip::safe_extract_path`.
 //!
 //! Pins all documented CVE attack vectors before the helper is wired into a
-//! second extraction site (Plan 10-04 modpack overrides). References:
+//! second extraction site (modpack overrides). References:
 //!   - ATLauncher GHSA-7cff-8xv4-mvx6, CVSS 7.8
 //!   - Prism Launcher GHSA-wxgx-8v36-mj2m, CVSS 7.8
 
@@ -94,7 +94,7 @@ fn test_rejects_absolute_unix_path() {
 /// A leading `./` exposes a CurDir component -- the function rejects it.
 /// Callers (e.g., the modpack overrides extractor) are responsible for
 /// stripping `./` BEFORE calling `safe_extract_path` if they wish to accept
-/// such entries (per Pitfall §Open Questions §1 in 10-RESEARCH.md).
+/// such entries.
 ///
 /// Documented behavior: `./mods/foo.jar` → None (CurDir rejection).
 /// This test PINS that behavior so callers know to strip `./`.

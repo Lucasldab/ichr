@@ -5,17 +5,11 @@
 //! the upstream `1.6.0` JAR via `javap -public`) contains a
 //! `public static void main(String[] args)` method.
 //!
-//! GAP-7-A history (round 1 → round 2 → round 3, single umbrella):
-//!   - Round 1 (07-04): wired FORGE_WRAPPER_MAIN_CLASS without the three
-//!     -Dforgewrapper.* properties → NoClassDefFoundError: modlauncher.
-//!     Symptom misread as "wrong class".
-//!   - Round 2 (07.1-02): swapped install-time class to `Installer.class`
-//!     → "Main method not found in .Installer"
-//!     because Installer is a library class with no `main()`.
-//!   - Round 3 (07.2-01, this commit): revert to Main + add the three
-//!     -D properties + this strengthened test. Class presence ≠
-//!     entry-point presence; the round-2 misdiagnosis would have been
-//!     caught by this bytecode pin.
+//! History: invoking ForgeWrapper's `Main` without the -Dforgewrapper.*
+//! properties gave NoClassDefFoundError: modlauncher; switching to
+//! `Installer.class` gave "Main method not found" because Installer is a
+//! library class with no `main()`. Class presence is not entry-point
+//! presence, so this test pins the bytecode itself.
 //!
 //! Runs offline; no network, no JVM, no fs. Loads the embedded jar bytes
 //! via `ichr::loader::forgewrapper::FORGE_WRAPPER_JAR` and uses the
@@ -82,7 +76,7 @@ fn forgewrapper_main_class_has_main_string_method_signature() {
 
     // Constant pool MUST contain UTF-8 entries `"main"` AND
     // `"([Ljava/lang/String;)V"` for the entry-point method to exist.
-    // GAP-7-A-v2 pin: Installer.class contains neither (its only public
+    // Installer.class contains neither (its only public
     // methods are install(File,File,File), getData(File), getWrapper()).
     assert!(
         contains_bytes(&main_bytes, MAIN_NAME_BYTES),
@@ -125,9 +119,7 @@ fn forgewrapper_installer_class_lacks_main_string_method_signature() {
 
 #[test]
 fn forgewrapper_main_class_constant_ends_with_dot_main() {
-    // Single-constant invariant (replaces the round-2
-    // `forgewrapper_class_constants_are_distinct` test which compared
-    // two constants -- the second constant is deleted in this plan).
+    // Single-constant invariant.
     assert!(
         FORGE_WRAPPER_MAIN_CLASS.ends_with(".Main"),
         "FORGE_WRAPPER_MAIN_CLASS must end with `.Main`: {FORGE_WRAPPER_MAIN_CLASS}"
@@ -145,10 +137,10 @@ fn forgewrapper_main_class_constant_ends_with_dot_main() {
 /// (https://raw.githubusercontent.com/ZekerZhayard/ForgeWrapper/3c6712d64a42e4ec200909912e72749499aaca79/src/main/java/io/github/zekerzhayard/forgewrapper/installer/Main.java):
 ///     String mcVersion = argsList.get(argsList.indexOf("--fml.mcVersion") + 1);
 ///
-/// GAP-7-A-v3 (round 3) regression history: invoking Main at install-time with
+/// Regression history: invoking Main at install-time with
 /// empty argv produces `IndexOutOfBoundsException: Index 0 out of bounds for
 /// length 0` because `indexOf` returns -1, +1 = 0, `get(0)` on length-0 list
-/// throws. The structurally correct fix (07.3-01) is to NOT invoke Main at
+/// throws. The structurally correct fix is to NOT invoke Main at
 /// install time -- invoke the installer JAR directly via `java -jar <installer>
 /// --installClient <staging>`. This pin locks the structural reason install-time
 /// invocation is wrong: Main reads Mojang LAUNCH argv, period.
@@ -156,7 +148,7 @@ fn forgewrapper_main_class_constant_ends_with_dot_main() {
 /// If a future re-vendoring removes `--fml.mcVersion` from the constant pool
 /// (would only happen if upstream rewrites Main to not parse FML argv -- extremely
 /// unlikely), this test fails loudly and the developer can decide whether the
-/// new shape changes the launch-vs-install-time distinction. The Phase 12 launch
+/// new shape changes the launch-vs-install-time distinction. Launch-time
 /// wiring will still need this constant-pool fact to compose the version JSON
 /// argument template.
 #[test]

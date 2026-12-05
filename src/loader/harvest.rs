@@ -3,10 +3,10 @@
 //! shared `libraries/` Maven layout + `versions/` tree.
 //!
 //! Atomicity: the merged version JSON is written via `atomic_write`
-//! (Phase 2 tmp+rename pattern). The instance manifest's `loader` field
+//! (tmp+rename pattern). The instance manifest's `loader` field
 //! is written LAST by the caller (`LoaderService::install_loader`) -- never here.
 //!
-//! **07-RESEARCH.md Open Question 4 (harvest variation):** We use the
+//! **Harvest variation:** We use the
 //! "any non-vanilla dir" rule (NOT a string-substring forge-name heuristic)
 //! and validate the parsed JSON `id` against the discovered directory name.
 //! Ambiguous multiple non-vanilla dirs → immediate HarvestFailed.
@@ -52,7 +52,7 @@ pub struct HarvestedInstall {
 /// Only the fields needed for harvest validation are extracted.
 #[derive(Deserialize)]
 struct ProducedVersion {
-    /// Used for JSON-vs-dir-name validation (Open Question 4).
+    /// Used for JSON-vs-dir-name validation.
     id: String,
     #[serde(default)]
     libraries: Vec<LoaderLibrary>,
@@ -62,7 +62,7 @@ struct ProducedVersion {
 /// parse its JSON; identify the library tree under `<staging>/libraries/`.
 /// Does NOT touch shared paths -- caller copies via `copy_libraries_into_shared`.
 ///
-/// **Algorithm (07-RESEARCH.md Q4 fix -- "any non-MC dir" rule; no string-heuristic on loader names):**
+/// **Algorithm ("any non-MC dir" rule; no string-heuristic on loader names):**
 /// 1. Collect all subdirectory names in `<staging>/versions/` whose name is NOT `vanilla_mc_id`.
 /// 2. If `expected_loader_id` is Some and present in candidates → pick it (anchored fast path).
 /// 3. Else if exactly one candidate → pick it (common case).
@@ -134,7 +134,7 @@ pub async fn harvest_install(
             reason: format!("parse {}: {e}", version_json_path.display()),
         })?;
 
-    // Step 3 (Open Question 4 fix): validate JSON `id` field against directory name.
+    // Step 3: validate JSON `id` field against directory name.
     if parsed.id != version_id {
         // Tolerate the mismatch only when the JSON `id` matches the caller's
         // expected_loader_id (installer is authoritative on the produced ID).
@@ -293,7 +293,7 @@ async fn copy_one_library(paths: &AppPaths, lib: &HarvestedLibrary) -> Result<()
 }
 
 /// Atomic write of the merged version JSON bytes into the shared versions tree.
-/// Uses `atomic_write` (tmp + rename -- Phase 2 pattern, Pitfall 7 prevention).
+/// Uses `atomic_write` (tmp + rename, so a partial write is never visible).
 #[tracing::instrument(skip_all, fields(version_id = %version_id))]
 pub async fn write_version_json(
     paths: &AppPaths,

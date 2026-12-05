@@ -1,6 +1,6 @@
 //! Pure end-to-end snapshot of launcher::command::compose for the two
-//! fixture versions already maintained in Phase 2. Catches regressions
-//! in the composition layer without requiring Java or network.
+//! fixture versions maintained for the Mojang protocol tests. Catches
+//! regressions in the composition layer without requiring Java or network.
 //!
 //! Runs in the default `cargo test` suite. NOT #[ignore]d.
 
@@ -25,7 +25,7 @@ fn fixture_paths() -> AppPaths {
 }
 
 /// Load a vanilla fixture and resolve to ResolvedVersion (compose takes
-/// `&ResolvedVersion` after Phase 8.3). Vanilla fixtures declare
+/// `&ResolvedVersion` since loader JSONs lack some fields). Vanilla fixtures declare
 /// asset_index/assets/downloads inline, so resolve_inherits with an empty
 /// parents map produces a clean ResolvedVersion (root_id == id).
 fn load(path: &str) -> ResolvedVersion {
@@ -126,7 +126,7 @@ fn snapshot_compose_1_12_2_legacy_args() {
 
 #[test]
 fn snapshot_access_token_is_offline_placeholder_zero() {
-    // AUTH-05: --accessToken "0" is the literal string used for offline mode.
+    // --accessToken "0" is the literal string used for offline mode.
     let v = load("tests/fixtures/mojang/version_1_21_4.json");
     let auth = offline_auth("OfflineDude");
     let ctx = RuleContext::for_os_arch(OsName::Linux, Arch::X86_64);

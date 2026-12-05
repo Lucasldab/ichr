@@ -1,16 +1,16 @@
 //! Async installer subprocess runner -- drains stdio into a per-install
 //! log file, maintains a ring buffer of the last LOG_TAIL_LINES lines,
 //! and honours CancellationToken with a 5-second SIGTERM grace before
-//! hard kill (per 07-CONTEXT.md "Cancel Mid-Subprocess" entry).
+//! hard kill.
 //!
-//! **07-RESEARCH.md Pitfall 4 (stdio deadlock):** Both drain tasks MUST
+//! **Stdio deadlock:** Both drain tasks MUST
 //! be `tokio::spawn`'d BEFORE `child.wait()` is polled.
 //!
-//! **07-RESEARCH.md Pitfall 6 (cleanup on cancel):** This module does
+//! **Cleanup on cancel:** This module does
 //! NOT clean staging -- the caller (LoaderService) does, after this fn
 //! returns Cancelled.
 //!
-//! **D-02 live tail:** Every ~500ms while the subprocess runs, we emit
+//! **Live tail:** Every ~500ms while the subprocess runs, we emit
 //! a `TaskEvent::Progress { msg: "[log-tail] <last line>" }` with
 //! `pct: 50` (fixed midpoint; the run.rs forwarder filters by the
 //! `[log-tail]` prefix to avoid clobbering the real progress percentage).
@@ -34,14 +34,14 @@ pub use crate::launcher::spawn::LOG_TAIL_LINES;
 /// How long to wait between SIGTERM and SIGKILL on cancel.
 pub const CANCEL_GRACE: Duration = Duration::from_secs(5);
 
-/// How often to emit a [log-tail] progress event for D-02 live tail.
+/// How often to emit a [log-tail] progress event for the live tail.
 const LOG_TAIL_PERIOD: Duration = Duration::from_millis(500);
 
 /// Run the JVM installer subprocess and drain its output. Returns Ok(())
 /// on exit code 0; SubprocessExit on non-zero; Cancelled on token fire.
 ///
 /// Both stdout AND stderr drain tasks are `tokio::spawn`'d BEFORE
-/// `child.wait()` is polled -- Pitfall 4 (stdio deadlock) prevention.
+/// `child.wait()` is polled -- prevents a stdio deadlock.
 #[allow(clippy::too_many_arguments)]
 #[tracing::instrument(skip_all, fields(?job_id, cwd = %cwd.display()))]
 pub async fn run_installer(
@@ -113,7 +113,7 @@ pub async fn run_installer(
         "[stderr] ",
     ));
 
-    // Periodic log-tail forwarder (D-02 live tail).
+    // Periodic log-tail forwarder (live tail).
     let tail_forwarder = {
         let ring_c = Arc::clone(&ring);
         let progress_c = progress_tx.clone();

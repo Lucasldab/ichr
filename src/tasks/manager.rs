@@ -1,6 +1,6 @@
 //! `TaskManager` -- bounded concurrent job pool with per-job cancellation.
 //!
-//! Invariants (see PITFALLS.md Pitfall 4, 17):
+//! Invariants:
 //!   * All `tx.send(...)` calls use `let _ =` -- never `.unwrap()`; the receiver
 //!     being dropped is a legitimate shutdown signal.
 //!   * Job bodies must not hold a blocking I/O call across `.await`.

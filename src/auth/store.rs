@@ -5,7 +5,7 @@
 //! Two storage tiers:
 //!
 //!   - **Secrets** (refresh tokens): `keyring::Entry::new("ichr", id)`
-//!     → on any keyring error (libsecret daemon absent, etc. -- pitfall 21)
+//!     → on any keyring error (libsecret daemon absent, etc.)
 //!     → encrypted entry in `{config_dir}/accounts.enc` (AES-256-GCM with
 //!     a 32-byte key derived from /etc/machine-id + a domain separator).
 //!
@@ -249,7 +249,7 @@ async fn write_encrypted_map(
 ///
 /// Linux: `/etc/machine-id` (32 hex chars). If absent, try
 /// `/var/lib/dbus/machine-id`. If neither, fall back to a hash of
-/// `$HOME` (acceptable per research A6 -- less secure but functional).
+/// `$HOME` (acceptable -- less secure but functional).
 ///
 /// Windows: the keyring path uses DPAPI so the fallback should never
 /// trigger. If it does (e.g., in a test with force_fallback), derive

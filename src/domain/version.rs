@@ -1,12 +1,12 @@
 //! Minecraft version domain types.
 //!
-//! Phase 2 moves the canonical schema types into `crate::mojang::types`.
+//! The canonical schema types live in `crate::mojang::types`.
 //! The legacy `McVersion` / `VersionType` placeholders are retained only
-//! for tests that imported them from Phase 1.
+//! for older tests that import them from here.
 
 pub use crate::mojang::{VersionEntry, VersionManifest};
 
-/// Legacy placeholder retained for Phase 1 test compatibility. New code
+/// Legacy placeholder retained for test compatibility. New code
 /// should use `mojang::VersionEntry` directly.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VersionType {
@@ -16,7 +16,7 @@ pub enum VersionType {
     OldAlpha,
 }
 
-/// Legacy placeholder retained for Phase 1 test compatibility.
+/// Legacy placeholder retained for test compatibility.
 #[derive(Debug, Clone)]
 pub struct McVersion {
     pub id: String,

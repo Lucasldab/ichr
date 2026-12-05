@@ -1,5 +1,5 @@
 //! Mojang protocol parse tests. Fixtures in `tests/fixtures/mojang/` are
-//! frozen snapshots fetched live 2026-04-20 (see 02-01-...-SUMMARY.md).
+//! frozen snapshots fetched live 2026-04-20.
 
 use std::collections::HashMap;
 
@@ -12,7 +12,7 @@ use ichr::mojang::rules::RuleContext;
 use ichr::mojang::{AssetIndexFile, Library, Rule, VersionJson, VersionManifest};
 
 // ---------------------------------------------------------------------------
-// Task 2-02-01: Parse tests (tests 1–7)
+// Parse tests (tests 1–7)
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -153,7 +153,7 @@ fn test_instance_manifest_unknown_fields_tolerated() {
 fn test_parse_snapshot_version_json() {
     let raw = include_str!("./fixtures/mojang/version_snapshot_pinned.json");
     let v: VersionJson = serde_json::from_str(raw).expect("snapshot fixture must parse");
-    // VERS-02: the parser must accept a snapshot without filtering
+    // The parser must accept a snapshot without filtering
     assert_eq!(
         v.version_type, "snapshot",
         "pinned snapshot must have type == snapshot"
@@ -178,7 +178,7 @@ fn test_parse_snapshot_version_json() {
 }
 
 // ---------------------------------------------------------------------------
-// Task 2-02-02: Rules, natives, inheritsFrom tests (tests 8–19)
+// Rules, natives, inheritsFrom tests (tests 8–19)
 // ---------------------------------------------------------------------------
 
 /// Build a minimal Rule from a JSON literal -- avoids hand-constructing serde_json::Value.
@@ -467,7 +467,7 @@ fn test_inherits_from_no_parent_is_identity() {
 }
 
 // ---------------------------------------------------------------------------
-// Task 2-02-03: Argument resolver tests (tests 20–26)
+// Argument resolver tests (tests 20–26)
 // ---------------------------------------------------------------------------
 
 use ichr::mojang::args::{resolve_game_args, resolve_jvm_args};

@@ -7,8 +7,7 @@
 //! IMPORTANT: the returned `WorkerGuard` MUST be bound to a named
 //! variable in `main()` for the entire process lifetime. Dropping it
 //! early flushes the buffer and shuts down the background writer,
-//! silently discarding any subsequent log events. See PITFALLS.md
-//! Pitfall 3 in the Phase 1 research file.
+//! silently discarding any subsequent log events.
 
 use std::fs::OpenOptions;
 
@@ -34,7 +33,7 @@ pub fn init(paths: &AppPaths) -> anyhow::Result<WorkerGuard> {
     }
 
     // Open append-create so multiple runs accumulate history.
-    // No rotation yet -- Phase 12 or v2 may add `tracing-appender::rolling`.
+    // No rotation yet; `tracing-appender::rolling` could be added later.
     let file = OpenOptions::new()
         .create(true)
         .append(true)

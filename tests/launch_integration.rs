@@ -159,8 +159,8 @@ async fn test_launch_fails_early_on_java_mismatch() {
         .unwrap();
 
     // Write a minimal version JSON requiring Java 21.
-    // Note: VersionJson::asset_index/assets/downloads are Option<_> after
-    // Phase 8.3 (loader JSONs lack them and inherit from vanilla); vanilla
+    // Note: VersionJson::asset_index/assets/downloads are Option<_>
+    // (loader JSONs lack them and inherit from vanilla); vanilla
     // version JSONs declare them, so we wrap in Some(...) at construction.
     let version = VersionJson {
         id: "1.21.4".into(),

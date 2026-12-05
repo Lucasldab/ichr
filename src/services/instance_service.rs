@@ -48,7 +48,7 @@ pub async fn create_instance(
     Ok(manifest)
 }
 
-/// List all instances found under `instances_dir`, sorted per 02-04 store.rs.
+/// List all instances found under `instances_dir`, sorted by the store.
 pub async fn list_instances(paths: &AppPaths) -> Result<Vec<InstanceManifest>, AppError> {
     list_instance_manifests(paths).await
 }
@@ -165,7 +165,7 @@ async fn read_or_not_found(paths: &AppPaths, slug: &str) -> Result<InstanceManif
 
 /// Recursively copy `src` into `dst`. Creates parent directories as needed.
 /// Symlinks are skipped (logged at debug level) to prevent escape outside the
-/// source tree (T-2-05-01).
+/// source tree.
 async fn copy_tree(src: &Path, dst: &Path) -> Result<(), AppError> {
     // BFS to avoid async recursion (which requires BoxFuture + pin).
     let mut queue: Vec<(PathBuf, PathBuf)> = vec![(src.to_path_buf(), dst.to_path_buf())];

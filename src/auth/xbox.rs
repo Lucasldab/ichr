@@ -3,12 +3,12 @@
 //! Both POSTs are hand-rolled against reqwest 0.13; no crate abstracts the
 //! Xbox-specific leg of the MSA auth chain correctly as of 2026-04.
 //!
-//! Pitfalls enforced here:
-//!   - pitfall 1: `RpsTicket` MUST be prefixed with `"d="` (non-negotiable)
-//!   - pitfall 2: XSTS 401 MUST be parsed for `XErr` u64 + mapped via xsts_errors
-//!   - anti-pattern 3: XSTS `SandboxId` = `"RETAIL"` and `RelyingParty` =
+//! Enforced here:
+//!   - `RpsTicket` MUST be prefixed with `"d="` (non-negotiable)
+//!   - XSTS 401 MUST be parsed for `XErr` u64 + mapped via xsts_errors
+//!   - XSTS `SandboxId` = `"RETAIL"` and `RelyingParty` =
 //!     `"rp://api.minecraftservices.com/"` are non-negotiable
-//!   - anti-pattern header: all POSTs set `x-xbl-contract-version: 1`
+//!   - all POSTs set `x-xbl-contract-version: 1`
 //!
 //! Base URLs are parameters so httpmock tests can redirect to localhost.
 
@@ -79,7 +79,7 @@ pub struct XstsTokens {
 /// for production (the path `/user/authenticate` is appended here).
 ///
 /// `#[tracing::instrument(skip_all)]` prevents token values from leaking
-/// into span fields (pitfall 16).
+/// into span fields.
 #[tracing::instrument(name = "xbl_authenticate", skip_all)]
 pub async fn authenticate_xbox_live(
     client: &reqwest::Client,
@@ -87,7 +87,7 @@ pub async fn authenticate_xbox_live(
     ms_access_token: &str,
 ) -> Result<XblTokens, AuthError> {
     let url = format!("{}/user/authenticate", base_url.trim_end_matches('/'));
-    // CRITICAL: RpsTicket MUST carry the "d=" prefix (pitfall 1).
+    // CRITICAL: RpsTicket MUST carry the "d=" prefix.
     let body = serde_json::json!({
         "Properties": {
             "AuthMethod": "RPS",

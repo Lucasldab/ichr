@@ -1,7 +1,6 @@
 //! Fabric, Quilt, Forge, NeoForge modloader install -- meta fetch + (for
 //! Forge/NeoForge) installer subprocess + library harvest + version JSON
-//! write. See `.planning/phases/06-fabric-and-quilt-modloaders/06-RESEARCH.md`
-//! and `.planning/phases/07-forge-and-neoforge-modloaders/07-RESEARCH.md`.
+//! write.
 
 pub mod error;
 pub mod fabric;

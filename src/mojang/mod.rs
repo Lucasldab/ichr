@@ -2,8 +2,6 @@
 //!
 //! Pure types + pure logic only (args/inherits/natives/rules/types).
 //! HTTP client and disk cache live in client.rs and cache.rs respectively.
-//! See `.planning/phases/02-mojang-protocol-and-instance-management/02-RESEARCH.md`
-//! (§1–§7 for verified schemas, §Pitfall 1–4 for protocol quirks).
 
 pub mod args;
 pub mod cache;

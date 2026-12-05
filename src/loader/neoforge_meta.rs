@@ -1,6 +1,6 @@
 //! NeoForge meta API HTTP client.
 //!
-//! Endpoints (verified 2026-05-07 -- see 07-RESEARCH.md §Errata, GAP-7-B):
+//! Endpoints (verified 2026-05-07):
 //!   GET https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge
 //!     → JSON: {"isSnapshot": bool, "versions": [String, ...]}
 //!   GET https://maven.neoforged.net/releases/net/neoforged/neoforge/{v}/neoforge-{v}-installer.jar
@@ -11,11 +11,11 @@
 //!   - `ICHR_NEOFORGE_MAVEN_FILES_BASE_URL`  (maven-files base -- installer_url)
 //!
 //! Why dual bases: the version listing endpoint and the installer JAR live at
-//! different roots on `maven.neoforged.net`. Phase 7 originally assumed they
-//! shared a base (the maven-files path); UAT 2026-05-07 caught the 404 and
-//! Phase 7.1-01 split them.
+//! different roots on `maven.neoforged.net`. They were originally assumed to
+//! share a base (the maven-files path); a live run on 2026-05-07 hit a 404,
+//! so they are now separate.
 //!
-//! Pitfall 8 of 07-RESEARCH.md: NeoForge versions can have 4 segments
+//! NeoForge versions can have 4 segments
 //! (`26.1.2.41-beta`); we filter via string-prefix only, never `split('.')`.
 //!
 //! MC → NeoForge prefix mapping (derived from observed releases):
@@ -53,7 +53,7 @@ pub const NEOFORGE_MAVEN_FILES_BASE_URL_ENV: &str = "ICHR_NEOFORGE_MAVEN_FILES_B
 /// - `"1.20.1"` → `Some("20.1.")`
 /// - `"2.0"`    → `None`          NeoForge only exists for the `1.x` line
 ///
-/// Pitfall 8: never split by `"."` beyond the first strip -- NeoForge betas
+/// Never split by `"."` beyond the first strip -- NeoForge betas
 /// have 4 segments (e.g., `"21.4.114-beta"` or `"26.1.2.41-beta"`); a plain
 /// prefix match handles them correctly.
 pub fn mc_to_neoforge_prefix(mc_version: &str) -> Option<String> {
@@ -61,7 +61,7 @@ pub fn mc_to_neoforge_prefix(mc_version: &str) -> Option<String> {
     Some(format!("{stripped}.")) // "21.4."
 }
 
-/// Stability heuristic -- string-only check (Pitfall 8: never split by `.`).
+/// Stability heuristic -- string-only check (never split by `.`).
 ///
 /// A NeoForge version is considered stable when its version string contains
 /// none of the pre-release markers: `beta`, `rc`, `pre`, `alpha`
@@ -132,12 +132,12 @@ impl NeoForgeMetaClient {
     /// to a NeoForge version prefix via `mc_to_neoforge_prefix`, and filters
     /// entries by that prefix. Stability is derived from the version string
     /// via `is_neoforge_stable`. Returns empty `Vec` for unknown or non-`1.x`
-    /// MC versions (D-05 graceful state).
+    /// MC versions (graceful state).
     ///
     /// The `isSnapshot` field at the JSON document root is currently always
     /// `false` for the `releases` namespace; the parser reads it (so serde
     /// catches a future schema change) but per-version stability stays derived
-    /// via `is_neoforge_stable` (Pitfall 8).
+    /// via `is_neoforge_stable`.
     #[tracing::instrument(skip_all, fields(mc_version = %mc_version))]
     pub async fn list_loader_versions(
         &self,
@@ -156,8 +156,7 @@ impl NeoForgeMetaClient {
 
         // Private DTO for transport -- not part of the module's public API.
         // `isSnapshot` is camelCase in the upstream payload; map explicitly via
-        // `#[serde(rename)]` (no `rename_all` magic -- see Phase 7.1-01 plan
-        // "Explicit Forbids" §2). Without `#[serde(default)]` a missing field
+        // `#[serde(rename)]` (no `rename_all` magic). Without `#[serde(default)]` a missing field
         // surfaces as a parse error -- that's the contract: `isSnapshot` is
         // REQUIRED by upstream and a future schema drift MUST fail loudly.
         #[derive(serde::Deserialize)]
@@ -235,9 +234,9 @@ mod tests {
     use httpmock::MockServer;
 
     /// Byte-equivalent capture of the production NeoForge JSON-API response.
-    /// Captured 2026-05-07. Trimmed to 18 entries covering every prefix Phase 7
-    /// uses (20.2.x, 21.0.x, 21.1.x, 21.4.x) plus the 4-segment beta family
-    /// (26.1.x.x including `26.1.2.41-beta` -- Pitfall 8 anchor).
+    /// Captured 2026-05-07. Trimmed to 18 entries covering every prefix the
+    /// loader uses (20.2.x, 21.0.x, 21.1.x, 21.4.x) plus the 4-segment beta family
+    /// (26.1.x.x including `26.1.2.41-beta` -- stability anchor).
     const NEOFORGE_META_JSON: &str =
         include_str!("../../tests/fixtures/neoforge_meta_versions.json");
 
@@ -291,7 +290,7 @@ mod tests {
 
         // Pre-release markers
         assert!(!is_neoforge_stable("21.4.114-beta"), "beta => unstable");
-        // Pitfall 8: 4-segment beta must also be caught (never split by '.')
+        // 4-segment beta must also be caught (never split by '.')
         assert!(
             !is_neoforge_stable("26.1.2.41-beta"),
             "4-segment beta => unstable"
@@ -349,7 +348,7 @@ mod tests {
         assert_eq!(stable_entry.build, None);
         assert_eq!(beta_entry.build, None);
 
-        // Pitfall 8 anchor: 1.21.4-prefix query MUST NOT pick up 26.x family
+        // Anchor: 1.21.4-prefix query MUST NOT pick up 26.x family
         assert!(
             versions.iter().all(|v| !v.version.starts_with("26.")),
             "26.x entries must not appear: {versions:?}"

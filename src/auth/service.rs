@@ -8,7 +8,7 @@
 //!   - `list_accounts` / `remove_account` / `activate_account`: read & mutate
 //!     the persisted account list.
 //!   - `resolve_auth_context_for_launch` + `resolve_msa_tokens_for_launch`:
-//!     used by the launcher (plan 04-08) at launch time to pick the active
+//!     used by the launcher at launch time to pick the active
 //!     account and refresh its tokens.
 //!
 //! All stateful concerns live on disk (via `store.rs`). This struct holds
@@ -74,7 +74,7 @@ impl AccountService {
     }
 
     // ================================================================
-    // Add-account flow (AUTH-01, AUTH-02).
+    // Add-account flow.
     // ================================================================
 
     /// Drive the full add-account flow. Emits `AccountAuthEvent::Started`
@@ -189,7 +189,7 @@ impl AccountService {
     }
 
     // ================================================================
-    // Account management (AUTH-06).
+    // Account management.
     // ================================================================
 
     /// Read the account list from disk.
@@ -234,7 +234,7 @@ impl AccountService {
     }
 
     // ================================================================
-    // Launch-time integration (AUTH-03).
+    // Launch-time integration.
     // ================================================================
 
     /// Returns `AuthContext::Msa { account_id }` if any account is active;

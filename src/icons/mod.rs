@@ -1,4 +1,4 @@
-//! Icon rendering domain (Phase 13).
+//! Icon rendering domain.
 //!
 //! Pieces shipped so far:
 //!
@@ -9,10 +9,9 @@
 //!   the `reqwest::Client` and a `Semaphore(4)` cap on concurrent
 //!   downloads.
 //!
-//! Subsequent plans (13-04 / 13-05 / 13-06) layer terminal protocol
+//! Subsequent plans layer terminal protocol
 //! detection, in-memory `Protocol` LRU, and detail-pane render on top.
-//! List-row icons are deferred to Phase B per
-//! `.planning/spikes/001-icon-rendering-quality/README.md` (halfblocks
+//! List-row icons are deferred (halfblocks
 //! quality is unusable, so per-row icons must be protocol-gated and
 //! require rewriting the existing `Table`-based list views).
 
@@ -38,7 +37,7 @@ pub fn detail_icon_target_rect() -> ratatui::layout::Rect {
 }
 
 /// Pixel/cell size of the per-row icon in browser results / installed
-/// lists (Phase 14). Smaller than the detail-pane slot because list
+/// lists. Smaller than the detail-pane slot because list
 /// density beats per-row recognizability -- the icon is a "I've seen
 /// this" cue, the name is the source of truth.
 ///

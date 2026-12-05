@@ -1,7 +1,6 @@
 //! Microsoft authentication + Minecraft services auth chain.
 //!
-//! Module layout (see .planning/phases/04-microsoft-authentication/04-RESEARCH.md
-//! §"Recommended Project Structure"):
+//! Module layout:
 //!   - device_code.rs  MSA OAuth device-code request + polling
 //!   - xbox.rs         Xbox Live + XSTS POST calls
 //!   - xsts_errors.rs  Pure XErr code -> user string mapping
@@ -23,7 +22,7 @@ pub use crate::domain::account::{Account, AccountKind, StorageBackend};
 /// Authentication context passed to the launcher.
 /// Replaces the bare `username: &str` parameter in `launch_instance`.
 ///
-/// The Offline variant preserves the Phase 3 offline-launch behavior;
+/// The Offline variant preserves the original offline-launch behavior;
 /// the Msa variant triggers `chain::ensure_valid_mc_token(account_id)`
 /// at launch time to produce a valid `MsaTokens` snapshot.
 #[derive(Debug, Clone)]

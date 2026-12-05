@@ -16,12 +16,12 @@
 //!      - other                  → `Err(DeviceCodeFailed(oauth_error_description))`
 //!   5. `tokio::select!` with cancel_token → `Err(UserCancelled)` on cancel
 //!
-//! Pitfalls enforced:
-//!   - pitfall 3 (04-RESEARCH): slow_down MUST add 5s to interval (RFC 8628 §3.5)
-//!   - pitfall 5 (PITFALLS.md): scope MUST include `offline_access` or no
+//! Enforced here:
+//!   - slow_down MUST add 5s to interval (RFC 8628 §3.5)
+//!   - scope MUST include `offline_access` or no
 //!     refresh_token is issued
-//!   - pitfall 16: no raw token values in tracing macro field args
-//!   - client_id default: production ichr AppID baked in; env override documented (A1)
+//!   - no raw token values in tracing macro field args
+//!   - client_id default: production ichr AppID baked in; env override documented
 
 use serde::Deserialize;
 use std::time::Duration;
@@ -319,7 +319,7 @@ pub async fn poll_for_token(
     }
 }
 
-/// Step 2b (AUTH-03): exchange a stored refresh_token for a fresh
+/// Step 2b: exchange a stored refresh_token for a fresh
 /// access_token.
 ///
 /// Called by `chain::ensure_valid_mc_token` before the XBL/XSTS/MC chain
@@ -415,7 +415,7 @@ mod tests {
 
     #[test]
     fn test_msa_scope_contains_offline_access() {
-        // RFC 8628 + pitfall 5: without offline_access no refresh_token is issued.
+        // RFC 8628: without offline_access no refresh_token is issued.
         assert!(MSA_SCOPE.contains("offline_access"));
     }
 

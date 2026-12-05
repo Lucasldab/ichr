@@ -2,15 +2,15 @@
 //!
 //! After XSTS succeeds, the chain exchanges the XSTS token for a
 //! Minecraft services access token, verifies entitlement (the MS
-//! account must actually own Minecraft Java Edition -- pitfall 5),
+//! account must actually own Minecraft Java Edition),
 //! and fetches the player profile (UUID + display name).
 //!
-//! Pitfalls enforced here:
-//!   - pitfall 5: `check_entitlement` treats `items: []` as a hard error
+//! Enforced here:
+//!   - `check_entitlement` treats `items: []` as a hard error
 //!     with a user-facing message (`AuthError::NoMinecraftLicense`)
-//!   - pitfall 16: no token values in `tracing::` macro arguments
+//!   - no token values in `tracing::` macro arguments
 //!   - identityToken format: `"XBL3.0 x=<uhs>;<xsts_token>"` -- verbatim
-//!     (anti-pattern 4 in research: wrong RelyingParty OR wrong format
+//!     (wrong RelyingParty OR wrong format
 //!     produces an invalid MC token that Minecraft servers reject).
 
 use serde::Deserialize;
@@ -114,7 +114,7 @@ pub async fn login_with_xbox(
 ///
 /// Returns `Ok(())` when `items` contains entries named `product_minecraft`
 /// AND `game_minecraft`. Returns `AuthError::NoMinecraftLicense` on empty items
-/// or when either required entry is missing (pitfall 5: even Game Pass users
+/// or when either required entry is missing (even Game Pass users
 /// need to have launched the official launcher once to create the license entry).
 #[tracing::instrument(name = "mc_entitlement", skip_all)]
 pub async fn check_entitlement(

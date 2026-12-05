@@ -4,7 +4,7 @@
 //!
 //! Three layers compose here:
 //!
-//!   1. `IconClient` (13-03) -- network fetch + on-disk cache by URL.
+//!   1. `IconClient` -- network fetch + on-disk cache by URL.
 //!   2. `image::ImageReader::with_guessed_format()` -- bytes -> `DynamicImage`.
 //!   3. `Picker::new_protocol()` (ratatui-image) -- `DynamicImage` -> `Protocol`,
 //!      sized for a fixed Rect (the detail-pane avatar slot).
@@ -38,8 +38,8 @@ use crate::persistence::paths::AppPaths;
 pub const PROTOCOL_LRU_SIZE: usize = 64;
 
 /// Cache key. Sources are split per registry so id collisions across
-/// Modrinth and CurseForge can never shadow each other. Phase 14 adds
-/// the target Rect's `(width, height)` to the key so a project icon
+/// Modrinth and CurseForge can never shadow each other. The key also includes
+/// the target Rect's `(width, height)` so a project icon
 /// rendered at multiple sizes (8×4 detail pane + 3×2 list row) keeps
 /// distinct cached `Protocol`s rather than overwriting on every
 /// re-encode.
@@ -277,7 +277,7 @@ mod tests {
         );
     }
 
-    /// Phase 14: same project at two different target sizes (e.g. detail
+    /// Same project at two different target sizes (e.g. detail
     /// pane 8x4 + list row 3x2) must keep BOTH cached, not overwrite one
     /// with the other. Without the size in the cache key, the second
     /// fetch would clobber the first and the next render at the original

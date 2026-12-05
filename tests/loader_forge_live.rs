@@ -209,28 +209,28 @@ async fn live_forge_install_1_20_1() {
     );
 }
 
-/// GAP-7-A umbrella regression -- fast-fail live test that guards against
+/// Regression -- fast-fail live test that guards against
 /// any ForgeWrapper install-blocker (class load, entry point, or class
 /// resolution failure).
 ///
-/// Three historical signatures detected (any one of which fires the banner):
-///   - round-1 (pre-07.1-02): `NoClassDefFoundError: cpw/mods/modlauncher/Launcher`
+/// Historical signatures detected (any one of which fires the banner):
+///   - `NoClassDefFoundError: cpw/mods/modlauncher/Launcher`
 ///     -- Main was invoked without the three -Dforgewrapper.* properties so
 ///     MultiMCFileDetector.getLibraryDir fell back to introspecting modlauncher.
-///   - round-2 (post-07.1-02 / pre-07.2-01): `Main method not found in
+///   - `Main method not found in
 ///     class io.github.zekerzhayard.forgewrapper.installer.Installer`
 ///     -- argv class swapped to Installer (a library class with no main()).
 ///   - any future regression that reverts back to either of the above
 ///     (or invents a new ForgeWrapper class-related blocker).
 ///
-/// Post-07.2-01: the install proceeds normally; the test passes once the
+/// The install proceeds normally; the test passes once the
 /// subprocess exits 0 and the manifest's `loader.version_id` is non-empty.
 ///
 /// This test is FASTER than `live_forge_install_1_20_1` because it asserts
 /// EARLY behaviour (subprocess class load / entry point) rather than full
 /// pipeline, but it is NOT a substitute -- `live_forge_install_1_20_1`
 /// exercises full install + harvest + manifest + library copy. Both are
-/// `#[ignore]`-gated; both run during HUMAN-UAT.
+/// `#[ignore]`-gated; both are run manually.
 #[tokio::test]
 #[ignore = "requires internet access -- see module docs"]
 async fn live_forge_install_does_not_throw_install_blocker() {
@@ -294,9 +294,8 @@ async fn live_forge_install_does_not_throw_install_blocker() {
         .map(|v| v.version.clone())
         .unwrap_or_else(|| versions[0].version.clone());
 
-    // 5) Run install. Pre-07.2-01 raises SubprocessExit { code: 1 } here
-    //    with one of two banners (round-1 or round-2 of GAP-7-A);
-    //    post-07.2-01 succeeds.
+    // 5) Run install. A ForgeWrapper regression raises SubprocessExit
+    //    { code: 1 } here with one of the banners below.
     let progress = make_progress_drain("forge_install_blocker");
     let r = svc
         .install_loader(
@@ -315,11 +314,11 @@ async fn live_forge_install_does_not_throw_install_blocker() {
     match &r {
         Err(e) => {
             let msg = e.to_string();
-            // round-1 signature
+            // NoClassDefFoundError signature
             let r1_classdef = msg.contains("NoClassDefFoundError") || msg.contains("modlauncher");
-            // round-2 signature
+            // `Main method not found` signature
             let r2_no_main = msg.contains("Main method not found");
-            // round-3 signature (GAP-7-A-v3): Main reaches its body but throws
+            // IOOBE signature: Main reaches its body but throws
             // IndexOutOfBoundsException at line 28 because argv is empty.
             // (`argsList.get(argsList.indexOf("--fml.mcVersion") + 1)`).
             let r3_main_iooobe = msg.contains("IndexOutOfBoundsException")

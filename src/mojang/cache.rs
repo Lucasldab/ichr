@@ -10,7 +10,7 @@ use sha1::{Digest, Sha1};
 
 use crate::error::AppError;
 
-/// TTL for `version_manifest_v2.json` cache (1h). See 02-RESEARCH.md §Caching.
+/// TTL for `version_manifest_v2.json` cache (1h).
 pub const MANIFEST_CACHE_TTL: Duration = Duration::from_secs(3600);
 
 /// Write `bytes` to `dest` atomically: write to `dest.tmp`, then rename.

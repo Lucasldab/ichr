@@ -1,6 +1,6 @@
 //! Slug generation for instance directory names.
 //!
-//! Policy (locked 02-RESEARCH.md §"Slug Generation"):
+//! Policy:
 //!   - lowercase
 //!   - whitespace → '-'
 //!   - strip all chars that aren't [a-z0-9-]
@@ -18,7 +18,7 @@ pub const MAX_SLUG_LEN: usize = 40;
 /// Convert a display name into a filesystem-safe slug.
 ///
 /// Security: strips ALL non-`[a-z0-9-]` characters before path construction,
-/// preventing path injection (T-2-04-01).
+/// preventing path injection.
 pub fn slugify(display_name: &str) -> String {
     let lower = display_name.to_lowercase();
     // Replace any whitespace with '-'.
@@ -64,7 +64,7 @@ pub fn slugify(display_name: &str) -> String {
 ///
 /// If `{instances_dir}/{base}` does not exist, returns `base`. Otherwise
 /// returns `base-2`, `base-3`, ... until a non-existing directory is found.
-/// Safety valve at N=9999 (T-2-04-04).
+/// Safety valve at N=9999.
 pub async fn unique_slug(base: &str, instances_dir: &Path) -> String {
     if !tokio::fs::try_exists(instances_dir.join(base))
         .await

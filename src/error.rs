@@ -1,7 +1,7 @@
 //! Top-level error type for the library layer of `ichr`.
 //!
 //! Library/domain code returns `Result<T, AppError>`.
-//! The `main.rs` / TUI boundary uses `anyhow::Result` (added by Plan 05).
+//! The `main.rs` / TUI boundary uses `anyhow::Result`.
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {

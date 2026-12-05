@@ -14,7 +14,7 @@ impl std::fmt::Display for JobId {
 /// the TUI so downstream code doesn't need to depend on every job's error type.
 pub type TaskResult = std::result::Result<(), String>;
 
-/// Events emitted by running jobs. Plan 05 will wrap these inside the TUI
+/// Events emitted by running jobs. The TUI wraps these inside its
 /// `Action` enum; keeping them decoupled makes `tasks/` testable without
 /// the TUI layer.
 #[derive(Debug, Clone)]

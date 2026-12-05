@@ -1,9 +1,9 @@
 //! ichr binary entry point.
 //!
-//! Startup order (critical -- see PITFALLS.md):
+//! Startup order (critical):
 //!   1. Resolve AppPaths (pre-TUI; plain errors print to stderr normally)
 //!   2. Initialize logging (pre-TUI, same reason; guard MUST be bound for
-//!      the entire `main` to avoid silent log loss -- see Pitfall 3)
+//!      the entire `main` to avoid silent log loss)
 //!   3. Install panic hook + enter raw mode + alternate screen
 //!   4. Run the event loop
 //!   5. Restore the terminal (always, even on error)
@@ -37,7 +37,7 @@ async fn main() -> anyhow::Result<()> {
 
     // 3. Terminal -- panic hook is installed inside tui::init_terminal so that
     //    even a panic during setup leaves the terminal in a usable state.
-    //    Phase 13: init also runs image-protocol detection (Kitty / Sixel /
+    //    Init also runs image-protocol detection (Kitty / Sixel /
     //    iTerm2) before flipping raw mode. `None` means "icons disabled".
     let (terminal, image_picker) = tui::init_terminal().context("initializing terminal")?;
 

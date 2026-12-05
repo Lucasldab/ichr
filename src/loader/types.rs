@@ -14,7 +14,7 @@ pub enum LoaderType {
     Quilt,
     Forge,
     /// `rename_all = "snake_case"` would produce `"neo_forge"`; the explicit rename
-    /// aligns this with `ModloaderKind::NeoForge` at the wire level (PATTERNS.md gotcha #1).
+    /// aligns this with `ModloaderKind::NeoForge` at the wire level.
     #[serde(rename = "neoforge")]
     NeoForge,
 }
@@ -64,7 +64,7 @@ pub struct LoaderInfo {
     pub version_id: String,
 }
 
-/// MC version compatibility for Forge (07-CONTEXT.md D-05: 1.13+ only).
+/// MC version compatibility for Forge (1.13+ only).
 ///
 /// Modern Forge installer architecture is post-1.13; pre-1.13 Forge uses
 /// a fundamentally different installer flow that is out of scope for v1.
@@ -77,7 +77,7 @@ pub fn forge_supported_for_mc(mc: &str) -> bool {
     SUPPORTED_PREFIXES.iter().any(|p| mc.starts_with(p))
 }
 
-/// MC version compatibility for NeoForge (07-CONTEXT.md D-05: 1.20.1+ only).
+/// MC version compatibility for NeoForge (1.20.1+ only).
 ///
 /// NeoForge forked Forge at MC 1.20.1; pre-1.20.1 is Forge-only.
 /// Uses string-prefix matching -- Mojang version IDs are not strict semver.
@@ -251,7 +251,7 @@ mod tests {
         assert_eq!(parsed, li);
     }
 
-    // ── MC version compatibility helpers (07-05) ──────────────────────────────
+    // ── MC version compatibility helpers ──────────────────────────────────────
 
     #[test]
     fn test_forge_supported_rejects_pre_113() {

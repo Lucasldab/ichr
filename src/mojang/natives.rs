@@ -3,7 +3,6 @@
 //!
 //! Detection rule: a library needs extraction IFF it has BOTH a `natives`
 //! top-level key AND a `downloads.classifiers` map. Either alone = not legacy.
-//! See 02-RESEARCH.md §5 and PITFALLS.md Pitfall 4.
 
 use super::types::{Library, LibraryArtifact};
 use crate::domain::platform::OsName;

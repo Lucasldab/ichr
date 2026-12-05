@@ -3,11 +3,11 @@
 //!
 //! The installer expects an MMC-style instance directory: `launcher_profiles.json`
 //! at the root, plus `versions/<mc>/<mc>.{json,jar}` pre-populated from the
-//! ichr Phase 2 cache. After the subprocess completes, `harvest.rs` walks
+//! ichr shared cache. After the subprocess completes, `harvest.rs` walks
 //! the produced layout. On cancel, `cleanup_staging` is best-effort.
 //!
-//! See PITFALL 2 (launcher_profiles.json missing) and PITFALL 6 (cleanup on
-//! cancel) in 07-RESEARCH.md.
+//! The installer fails if `launcher_profiles.json` is missing, so it is always
+//! written; cleanup on cancel is the caller's responsibility.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -17,7 +17,7 @@ use crate::loader::error::LoaderError;
 use crate::persistence::paths::AppPaths;
 
 /// Required skeleton -- installers refuse to install client-side without
-/// this file present (Pitfall 2).
+/// this file present.
 pub const LAUNCHER_PROFILES_SKELETON: &[u8] =
     br#"{"profiles":{},"selectedProfile":"default","clientToken":""}"#;
 
@@ -77,7 +77,7 @@ impl StagingDir {
         self.root.join("versions")
     }
 
-    /// Pitfall 2 fix -- write the skeleton `launcher_profiles.json` the
+    /// Write the skeleton `launcher_profiles.json` the
     /// installer requires to choose the client install branch.
     pub async fn write_launcher_profiles(&self) -> Result<(), LoaderError> {
         let path = self.root.join("launcher_profiles.json");
@@ -89,7 +89,7 @@ impl StagingDir {
         Ok(())
     }
 
-    /// Copy `versions/<mc>/<mc>.{json,jar}` from the shared Phase 2 cache
+    /// Copy `versions/<mc>/<mc>.{json,jar}` from the shared cache
     /// into the staging tree so the installer can read the vanilla profile.
     #[tracing::instrument(skip_all, fields(mc = %mc_version))]
     pub async fn populate_vanilla(
@@ -138,7 +138,7 @@ impl StagingDir {
 }
 
 /// Best-effort staging dir cleanup. `NotFound` is silently ignored; other I/O
-/// errors are logged via `tracing::warn!` but do NOT propagate (Pitfall 6).
+/// errors are logged via `tracing::warn!` but do NOT propagate.
 #[tracing::instrument(skip_all, fields(staging = %staging.display()))]
 pub async fn cleanup_staging(staging: &Path) {
     match tokio::fs::remove_dir_all(staging).await {

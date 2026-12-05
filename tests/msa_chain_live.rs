@@ -1,15 +1,12 @@
 //! Live MSA auth smoke test -- REAL Microsoft endpoints, REAL account.
 //!
-//! Disabled by default (`#[ignore]`). Run before Phase 4 release with:
+//! Disabled by default (`#[ignore]`). Run before a release with:
 //!
 //!     cargo test --test msa_chain_live -- --ignored --nocapture
 //!
 //! Requires: an internet-connected machine, a real Microsoft account,
 //! and a browser to paste the device code into. Uses a tempdir so the
 //! real `~/.config/ichr/accounts.*` files are NOT touched.
-//!
-//! Phase 4 sign-off on `04-VALIDATION.md` requires a successful run of
-//! this test (see VALIDATION.md Manual-Only Verifications).
 
 use std::time::Duration;
 

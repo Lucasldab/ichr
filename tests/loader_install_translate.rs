@@ -1,10 +1,10 @@
-//! Phase 8.4 GAP-LIBRARY-SHAPE-08 (round-4 BLOCKER closure) integration tests.
+//! Integration tests for loader library shape translation.
 //!
-//! Pins the translate-at-write contract: Phase 6 install produces an on-disk
+//! Pins the translate-at-write contract: loader install produces an on-disk
 //! version JSON in MOJANG SHAPE; the launcher's Library struct reads it
 //! cleanly; the classpath builder emits one entry per library. Tests use
 //! BYTE-EQUIVALENT samples of the user's actual on-disk fabric-meta and
-//! quilt-meta JSONs (round-4 FORBID #4: no synthesised fixtures, no fattening).
+//! quilt-meta JSONs (no synthesised fixtures, no fattening).
 
 use httpmock::Method::GET;
 use httpmock::MockServer;
@@ -32,7 +32,7 @@ fn paths_in(td: &TempDir) -> AppPaths {
 
 #[tokio::test]
 async fn test_fabric_translate_at_write_end_to_end() {
-    // Set up the staging that mimics post-Phase-6-install: write a
+    // Set up the staging that mimics a real loader install: write a
     // POST-TRANSLATION JSON directly to the on-disk path (the translator
     // is unit-tested in src/loader/fabric.rs::tests; this integration test
     // verifies that a Mojang-shape JSON on disk parses cleanly and that
@@ -124,7 +124,7 @@ async fn test_quilt_translate_at_write_end_to_end() {
     }
 }
 
-// --- Test 3: Classpath emits >=6 fabric library entries (round-4 BLOCKER fix proof) ---
+// --- Test 3: Classpath emits >=6 fabric library entries ---
 
 #[tokio::test]
 async fn test_classpath_emits_at_least_six_fabric_libraries_after_install() {

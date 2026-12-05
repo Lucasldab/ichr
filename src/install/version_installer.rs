@@ -1,4 +1,4 @@
-//! Version install orchestrator -- stub; full implementation in Task 2-06-02.
+//! Version install orchestrator.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -209,7 +209,7 @@ async fn download_libraries(
                 match sha1_opt.as_deref() {
                     Some(sha1) => client.download_verified(&url, &dest, sha1).await,
                     None => {
-                        // Phase 8.4 GAP-LIBRARY-SHAPE-08: Quilt loader libraries
+                        // Quilt loader libraries
                         // have no upstream sha1 (Quilt-meta API limitation). We
                         // download without checksum verification and log the
                         // trade-off; this is a deliberate compromise documented

@@ -1,5 +1,5 @@
 //! Tests for `ichr::domain::platform`.
-//! Covers PLAT-03 (arch / OS detection for Mojang library rules).
+//! Covers arch / OS detection for Mojang library rules.
 
 use ichr::domain::platform::{Arch, OsName};
 use ichr::AppError;

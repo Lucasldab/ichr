@@ -2,13 +2,12 @@
 //!
 //! PURE SYNCHRONOUS function. Takes a `&HashMap<String, VersionJson>` that
 //! the caller has pre-populated with every parent the chain might reach. No
-//! I/O, no network, no runtime blocking of any kind. The caller (02-06) walks
+//! I/O, no network, no runtime blocking of any kind. The caller walks
 //! the chain in its own concurrent context BEFORE calling this function,
 //! fetching each parent's JSON via `MojangClient::fetch_version_json` and
 //! populating the map.
 //!
 //! Recursive merge with cycle detection and a max depth of 3.
-//! See 02-RESEARCH.md §7 for the merge rules.
 //!
 //! Returns a `ResolvedVersion` (post-merge invariant: `asset_index`, `assets`,
 //! `downloads` all populated; `root_id` set to the inheritsFrom chain's
@@ -257,7 +256,7 @@ mod tests {
     /// This is the production-shape fixture -- DO NOT add the demoted fields
     /// to it. If a test fails because parse rejects this shape, the fix is
     /// the type system (Option-demote those fields), NOT fattening the
-    /// fixture. See plan 08.3-01 explicit forbid for the rationale.
+    /// fixture.
     fn loader_vjson(id: &str, parent_id: &str) -> VersionJson {
         serde_json::from_str(&format!(
             r#"{{
@@ -274,10 +273,10 @@ mod tests {
         .unwrap()
     }
 
-    /// GAP-LAUNCH-PARSE-08 regression (Phase 8.3 round-3 BLOCKER):
-    /// production-shaped loader JSON (NO assetIndex/assets/downloads -- those
-    /// are inherited from vanilla via `inheritsFrom`) MUST resolve cleanly
-    /// when the vanilla parent is in the parents map.
+    /// Regression: production-shaped loader JSON (NO
+    /// assetIndex/assets/downloads -- those are inherited from vanilla via
+    /// `inheritsFrom`) MUST resolve cleanly when the vanilla parent is in the
+    /// parents map.
     #[test]
     fn test_resolve_inherits_loader_shape_hydrates_from_vanilla_parent() {
         // Loader child -- production shape: no assetIndex/assets/downloads.
@@ -313,7 +312,7 @@ mod tests {
         // id remains the loader id (MultiMC convention -- used in ${version_name})
         assert_eq!(resolved.id, "fabric-loader-0.19.2-1.20.4");
         // root_id is the vanilla MC id (where the JAR lives on disk --
-        // SECONDARY-BUG-FIX surface area)
+        // the loader JSON has no JAR of its own)
         assert_eq!(resolved.root_id, "1.20.4");
         // mainClass: child wins
         assert_eq!(

@@ -7,7 +7,7 @@
 //!
 //! The client knows nothing about ratatui-image; it only ferries bytes
 //! to disk and reports the on-disk path. Decoding into a renderable
-//! `Protocol` is the IconService's job (13-05).
+//! `Protocol` is the IconService's job.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -25,7 +25,7 @@ use crate::persistence::paths::AppPaths;
 /// match here is a real cache hit.
 ///
 /// Kept short on purpose -- adding `jpg` / `gif` / etc. would slow the
-/// cache lookup with no payoff for the protocols Phase 13 actually
+/// cache lookup with no payoff for the protocols the icon cache actually
 /// targets (Modrinth ships PNG and WebP; CurseForge logos are PNG).
 const CANDIDATE_EXTS: &[&str] = &["png", "webp"];
 
@@ -42,7 +42,7 @@ pub struct IconClient {
 
 impl IconClient {
     /// Bound on simultaneous in-flight icon fetches. Locked here so the
-    /// IconService (13-05) and any direct caller share the same cap.
+    /// IconService and any direct caller share the same cap.
     pub const MAX_CONCURRENT_FETCHES: usize = 4;
 
     /// Construct with the launcher's User-Agent and matching reqwest
@@ -123,7 +123,7 @@ impl IconClient {
 }
 
 /// Detect a file extension from raw image bytes via `image`'s magic-number
-/// sniffer. Returns `None` for any format Phase 13 doesn't cache (we don't
+/// sniffer. Returns `None` for any format the icon cache doesn't store (we don't
 /// want to fabricate a `.tiff` file).
 fn sniff_extension(bytes: &[u8]) -> Option<&'static str> {
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes))

@@ -2,11 +2,11 @@
 //! maintains a ring buffer of the last N lines for crash-tail
 //! surfacing, and honours CancellationToken.
 //!
-//! **PITFALLS.md Pitfall 15 (stdio deadlock):** Both drain tasks MUST be
+//! **Stdio deadlock:** Both drain tasks MUST be
 //! started via `tokio::spawn` BEFORE `child.wait()` is polled. Violating
 //! this freezes the child as soon as its stdout pipe fills.
 //!
-//! **PITFALLS.md Pitfall 4 (kill_on_drop):** `.kill_on_drop(true)` is
+//! **kill_on_drop:** `.kill_on_drop(true)` is
 //! mandatory so the child does not become an orphan on launcher exit.
 
 use std::collections::VecDeque;
@@ -60,8 +60,8 @@ pub async fn run_process(
         .await
         .map_err(|e| AppError::SpawnFailed(format!("log header: {e}")))?;
 
-    // Build the command. `kill_on_drop(true)` is MANDATORY -- see
-    // PITFALLS.md Pitfall 4.
+    // Build the command. `kill_on_drop(true)` is MANDATORY so the
+    // child is not orphaned on launcher exit.
     let mut cmd = Command::new(java_bin);
     cmd.args(jvm_args)
         .arg(main_class)
@@ -83,7 +83,7 @@ pub async fn run_process(
         .spawn()
         .map_err(|e| AppError::SpawnFailed(format!("spawn: {e}")))?;
 
-    // PITFALLS.md Pitfall 15: take pipes and start drain tasks BEFORE
+    // Take pipes and start drain tasks BEFORE
     // awaiting child.wait(). If we await wait first and the child writes
     // more than ~64 KB to stdout, wait never completes.
     let stdout = child.stdout.take().expect("stdout piped");

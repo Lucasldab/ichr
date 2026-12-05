@@ -1,9 +1,6 @@
 //! Launch orchestrator -- loads an instance, composes the command, spawns
 //! Minecraft, and updates the manifest on exit. Emits TaskEvents at
 //! each step so the TUI progress indicator can track the launch.
-//!
-//! See `.planning/phases/03-launcher-process-and-offline-launch/03-RESEARCH.md`
-//! §"System Architecture Diagram" for the flow.
 
 use std::collections::HashMap;
 
@@ -27,7 +24,7 @@ use super::spawn::run_process;
 /// Launch `slug` using the provided `auth_ctx`. Emits `TaskEvent::Progress`
 /// messages at each step to `tx`.
 ///
-/// - `AuthContext::Offline { username }`: identical to the Phase 3 offline path.
+/// - `AuthContext::Offline { username }`: identical to the plain offline path.
 /// - `AuthContext::Msa { account_id }`: resolves live MC tokens via
 ///   `account_service` and populates `SubstitutionContext` with real session
 ///   fields. Requires `account_service.is_some()`; returns
@@ -58,7 +55,7 @@ pub async fn launch_instance(
     send_progress(&tx, job_id, 1, "loading instance").await;
     let manifest = read_instance_manifest(paths, slug).await?;
 
-    // GAP-8-E (Phase 8.1 gap closure): when a loader is installed, the launch
+    // When a loader is installed, the launch
     // entry point is the loader's version JSON (which carries `inheritsFrom`
     // back to the vanilla MC version). Without this, modded instances silently
     // launch as vanilla -- mods in `.minecraft/mods/` are never loaded because
@@ -68,7 +65,7 @@ pub async fn launch_instance(
         None => manifest.mc_version_id.as_str(),
     };
 
-    // GAP-LAUNCH-JAR-08 (Phase 8.2 gap closure): the up-front version_jar
+    // The up-front version_jar
     // existence guard previously here is removed. For Fabric/Quilt/Forge/
     // NeoForge instances the loader's `.jar` STRUCTURALLY NEVER EXISTS on
     // disk (loader version JSONs are metadata-only; the JAR is inherited
@@ -83,7 +80,7 @@ pub async fn launch_instance(
     // Step 3 -- load root version JSON from disk (no network unless migration runs)
     send_progress(&tx, job_id, 10, "loading version JSON").await;
 
-    // Phase 8.4 GAP-LIBRARY-SHAPE-08: lazy migration of pre-8.4 flat-shape
+    // Lazy migration of pre-8.4 flat-shape
     // loader JSONs. Idempotent (no network on already-Mojang-shape files).
     let fabric_client = crate::loader::fabric::FabricMetaClient::new()
         .map_err(|e| AppError::Http(format!("init fabric client: {e}")))?;
@@ -99,7 +96,7 @@ pub async fn launch_instance(
     let parents = collect_parents_from_disk(paths, &root_version).await?;
     let version = resolve_inherits(&root_version, &parents)?;
 
-    // Step 5 -- resolve Java runtime (Phase 5: per-instance + auto-download)
+    // Step 5 -- resolve Java runtime (per-instance + auto-download)
     send_progress(&tx, job_id, 25, "resolving Java runtime").await;
     let java = java_service
         .resolve_jre_for_launch(paths, &manifest, &version)
@@ -206,7 +203,7 @@ async fn read_version_json_from_disk(
 /// map; `resolve_inherits` enforces MAX_INHERITS_DEPTH (= 3) as a hard cap.
 ///
 /// If any parent JSON is absent from disk, returns `AppError::VersionNotInstalled`
-/// -- launch must not hit the network (Phase 2 install pre-fetched all parents).
+/// -- launch must not hit the network (install pre-fetched all parents).
 async fn collect_parents_from_disk(
     paths: &AppPaths,
     root: &VersionJson,
@@ -218,7 +215,7 @@ async fn collect_parents_from_disk(
             // Cycle detected -- resolve_inherits will reject with InheritsFromCycle
             break;
         }
-        // Phase 8.4 NOTE: parent JSON migration is intentionally skipped -- vanilla
+        // NOTE: parent JSON migration is intentionally skipped -- vanilla
         // MC parents are Mojang shape (Mojang ships them); Fabric/Quilt loader
         // JSONs do not inheritsFrom other loaders. If a future case introduces a
         // multi-hop loader chain whose intermediate JSON is flat-shape, add a
@@ -231,13 +228,13 @@ async fn collect_parents_from_disk(
 }
 
 // -----------------------------------------------------------------------
-// Phase 8.4 GAP-LIBRARY-SHAPE-08 -- lazy in-place migration of flat-shape
+// Lazy in-place migration of flat-shape
 // loader JSONs left on disk by pre-8.4 installs.
 // -----------------------------------------------------------------------
 
 /// Heuristic: a flat fabric-meta/quilt-meta shape has top-level `url` per
 /// library AND no `downloads` block per library. Returns true on first
-/// library entry only -- sufficient because Phase 6 wrote them all from the
+/// library entry only -- sufficient because the loader installer wrote them all from the
 /// same upstream API, so the entire libraries array is uniformly one shape
 /// or the other.
 fn is_flat_fabric_meta_shape(v: &serde_json::Value) -> bool {
@@ -440,31 +437,29 @@ mod tests {
         );
     }
 
-    /// GAP-8-E regression (reconciled in Phase 8.2 GAP-LAUNCH-JAR-08): a
-    /// manifest carrying `loader=Some(_)` MUST cause the launcher to look up
+    /// Regression: a manifest carrying `loader=Some(_)` MUST cause the launcher to look up
     /// the loader's version_id (e.g. `fabric-loader-0.16.9-1.20.4`) -- NOT
     /// `manifest.mc_version_id` (vanilla).
     ///
     /// Setup: vanilla `1.20.4/1.20.4.jar` is pre-created on disk; NO version
     /// JSON exists for either id, and NO loader JAR/JSON exists.
     ///
-    /// Pre-08.2-01 expectation (the OLD bug surface): the broken Step 2 guard
-    /// fired at `paths.version_jar(launch_version_id)`. Because the loader JAR
+    /// Old (buggy) behavior: a Step 2 jar guard fired at
+    /// `paths.version_jar(launch_version_id)`. Because the loader JAR
     /// path (`fabric-loader-0.16.9-1.20.4.jar`) was absent, it returned
     /// `VersionNotInstalled { slug: <instance slug> }` (== "modded"), since
     /// the guard sourced its slug from `slug.to_string()` (the instance slug).
     ///
-    /// Post-08.2-01 expectation (the CHOSEN fix surface): the Step 2 guard is
-    /// removed. The launcher progresses to Step 3
-    /// (`read_version_json_from_disk(paths, launch_version_id)`), which fires
-    /// `VersionNotInstalled { slug: version_id.to_string() }` when the loader
+    /// Current behavior: the Step 2 guard is removed. The launcher progresses
+    /// to Step 3 (`read_version_json_from_disk(paths, launch_version_id)`),
+    /// which fires `VersionNotInstalled { slug: version_id.to_string() }` when the loader
     /// JSON is absent -- i.e. `slug == "fabric-loader-0.16.9-1.20.4"` (the
     /// loader version_id, NOT the instance slug).
     ///
     /// Asserting `slug == "fabric-loader-0.16.9-1.20.4"` is what gives this
     /// test teeth post-fix: it proves the launcher resolved to the LOADER
     /// version_id (not vanilla). A wildcard `VersionNotInstalled { .. }` match
-    /// would pass under the original GAP-8-E bug too (which fired with
+    /// would pass under the original bug too (which fired with
     /// `slug == "1.21.4"` from a vanilla-only read) -- so the slug-equality
     /// assertion remains the real regression guard, just at a new firing
     /// site (Step 3 instead of the now-removed Step 2 guard).
@@ -480,7 +475,7 @@ mod tests {
         // vanilla-only read would advance past the jar-presence check. With
         // the Step 2 guard now removed, this jar is no longer consulted; we
         // keep it to preserve the historical fixture shape that distinguishes
-        // GAP-8-E bug from fix.
+        // the old bug from the fix.
         let vanilla_jar = paths.version_jar("1.20.4");
         tokio::fs::create_dir_all(vanilla_jar.parent().unwrap())
             .await
@@ -538,25 +533,22 @@ mod tests {
         }
     }
 
-    /// GAP-LAUNCH-JAR-08 regression (Phase 8.2): with a Phase-6-shaped on-disk
-    /// fixture (loader dir has only `.json` with `inheritsFrom='1.20.4'`;
+    /// Regression: with an on-disk fixture shaped like a real loader install
+    /// (loader dir has only `.json` with `inheritsFrom='1.20.4'`;
     /// vanilla dir has both `.jar` AND `.json` with `inheritsFrom=None`),
     /// `launch_instance` MUST progress past Steps 2-4 (jar/json existence,
     /// inheritsFrom resolve) and fail at Step 5 or later for an unrelated
     /// reason -- NOT with `VersionNotInstalled` fired from a jar-existence
     /// guard.
     ///
-    /// This is the test the original 08.1-01 plan should have shipped. The
-    /// sibling test (`test_launch_reads_loader_version_id_when_loader_some`)
+    /// The sibling test (`test_launch_reads_loader_version_id_when_loader_some`)
     /// only proves the launcher LOOKS at the loader's path; this test proves
     /// the launcher can actually GET PAST the loader path when the install
     /// is real.
     ///
-    /// GAP-LAUNCH-PARSE-08 (Phase 8.3 round-3): the loader JSON literal in
-    /// this test was UNFATTENED -- assetIndex, assets, and downloads were
-    /// REMOVED from the loader child literal in this round (they were added
-    /// by the 8.2-01 deviation note 3, which masked the bug). This restores
-    /// a production-shape fixture: real Fabric/Quilt/Forge/NeoForge loader
+    /// The loader JSON literal in this test is deliberately UNFATTENED --
+    /// assetIndex, assets, and downloads are absent (adding them once masked
+    /// a parse bug). This keeps a production-shape fixture: real Fabric/Quilt/Forge/NeoForge loader
     /// JSONs lack those three fields (inherited from vanilla via inheritsFrom).
     /// If this test fails to parse, the fix is wrong -- DO NOT fatten the
     /// fixture; fix the type system instead.
@@ -631,13 +623,11 @@ mod tests {
         // the parents map, and merges. PRODUCTION SHAPE: real Fabric/Quilt/
         // Forge/NeoForge loader JSONs DO NOT declare assetIndex, assets,
         // or downloads -- those fields are inherited from the vanilla parent
-        // via the inheritsFrom chain. The 8.2-01 round committed a
-        // FATTENED literal (with those three fields baked in) which masked
-        // the BLOCKER bug at parse time. The literal below restores the
-        // production-matching shape; if it fails to parse, the fix is the
+        // via the inheritsFrom chain. An earlier FATTENED literal (with those
+        // three fields baked in) masked a parse bug. The literal below keeps
+        // the production-matching shape; if it fails to parse, the fix is the
         // type system (Option-demote in src/mojang/types.rs), NOT
-        // re-fattening this fixture. See GAP-LAUNCH-PARSE-08 plan
-        // 08.3-01 for the full lesson.
+        // re-fattening this fixture.
         let loader_json = r#"{
             "id": "fabric-loader-0.16.9-1.20.4",
             "inheritsFrom": "1.20.4",

@@ -1,9 +1,8 @@
 //! Instance domain types.
 //!
 //! The canonical on-disk form is `InstanceManifest` serialized as JSON
-//! at `{data_dir}/instances/{slug}/instance.json`. See 02-RESEARCH.md
-//! §"`instance.json` Schema" for schema; PITFALLS.md pitfall 5 for
-//! the forward-compatibility rule (no deny_unknown_fields).
+//! at `{data_dir}/instances/{slug}/instance.json`. Unknown fields
+//! are tolerated for forward compatibility (no deny_unknown_fields).
 
 use serde::{Deserialize, Serialize};
 
@@ -36,7 +35,7 @@ pub enum ModloaderKind {
     Quilt,
     Forge,
     /// `rename_all = "snake_case"` would produce `"neo_forge"`; the explicit rename
-    /// aligns this with `LoaderType::NeoForge` at the wire level (PATTERNS.md gotcha #1).
+    /// aligns this with `LoaderType::NeoForge` at the wire level.
     #[serde(rename = "neoforge")]
     NeoForge,
 }
@@ -69,19 +68,19 @@ pub struct InstanceManifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
 
-    /// Optional tag/folder for UI grouping (INST-06).
+    /// Optional tag/folder for UI grouping.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
 
     /// Per-instance Java runtime override. When `None`, the launcher uses the
     /// Mojang-recommended JRE for the Minecraft version. Set by the user via
-    /// the instance settings UI (Phase 5+).
+    /// the instance settings UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub java_override: Option<JavaRuntimeId>,
 
     /// Active modloader for this instance. `None` = vanilla.
-    /// Written last by `LoaderService::install_loader` (atomicity invariant
-    /// per 06-RESEARCH.md Pitfall 7) so a partial install never leaves an
+    /// Written last by `LoaderService::install_loader` (atomicity invariant)
+    /// so a partial install never leaves an
     /// `instance.loader` pointing at a missing version JSON.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loader: Option<LoaderInfo>,

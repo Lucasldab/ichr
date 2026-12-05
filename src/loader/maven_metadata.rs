@@ -8,7 +8,7 @@
 //! tiny (~50KB) and the failure modes (truncated input, bad encoding) are
 //! handled by returning whatever was parsed up to the corruption point.
 //!
-//! Pitfall 8 of 07-RESEARCH.md: NeoForge versions can have 4 segments
+//! NeoForge versions can have 4 segments
 //! (`26.1.2.41-beta`); this parser treats every text node as opaque, so
 //! 4-segment versions are returned untouched.
 
@@ -107,7 +107,7 @@ mod tests {
             v.iter().any(|x| x == "21.1.228"),
             "NeoForge 21.1.228 missing: {v:?}"
         );
-        // Pitfall 8 -- 4-segment betas must round-trip untouched
+        // 4-segment betas must round-trip untouched
         assert!(
             v.iter().any(|x| x == "26.1.2.41-beta"),
             "NeoForge 4-segment beta missing"

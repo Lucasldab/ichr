@@ -1,6 +1,6 @@
 //! Integration tests for `ichr::persistence::paths`.
 //!
-//! Covers PLAT-01 (XDG paths on Linux) and PLAT-02 (AppData on Windows).
+//! Covers XDG paths on Linux and AppData on Windows.
 
 use std::path::PathBuf;
 
@@ -77,7 +77,7 @@ fn app_config_file_lives_under_config_dir() {
 #[cfg(target_os = "linux")]
 #[test]
 fn linux_xdg_paths() {
-    // PLAT-01: XDG-compliant paths on Linux.
+    // XDG-compliant paths on Linux.
     let paths = AppPaths::resolve().expect("paths resolve");
     let data_str = paths.data_dir.to_string_lossy();
     assert!(
@@ -99,7 +99,7 @@ fn linux_xdg_paths() {
 #[cfg(target_os = "windows")]
 #[test]
 fn windows_appdata_paths() {
-    // PLAT-02: %APPDATA%-based paths on Windows.
+    // %APPDATA%-based paths on Windows.
     let paths = AppPaths::resolve().expect("paths resolve");
     let data_str = paths.data_dir.to_string_lossy().to_lowercase();
     assert!(
@@ -110,7 +110,7 @@ fn windows_appdata_paths() {
     assert_path_contains_segment(&paths.data_dir, "ichr");
 }
 
-// ── Phase 2 accessor tests ────────────────────────────────────────────────────
+// ── Accessor tests ────────────────────────────────────────────────────
 
 fn test_paths() -> AppPaths {
     AppPaths::with_roots(

@@ -4,7 +4,7 @@
 //! - `store` -- read / write / list `instance.json` on disk
 //!
 //! Full create/clone/delete orchestration lives in the `services` layer
-//! (plan 02-05) and depends on this module.
+//! and depends on this module.
 
 pub mod slug;
 pub mod store;

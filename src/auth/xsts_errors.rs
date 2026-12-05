@@ -10,8 +10,7 @@
 //! (cross-referenced with Prism Launcher's xstsErrors.cpp table).
 //!
 //! This module is PURE SYNC -- no async, no I/O, no reqwest. It is the
-//! simplest auth module and is used as a spike target for early testing
-//! in Phase 4.
+//! simplest auth module.
 
 /// Map an XSTS `XErr` numeric code to a user-facing error message.
 ///

@@ -5,8 +5,8 @@
 //!
 //! Security: every coordinate segment is validated against
 //! `[A-Za-z0-9._-]+` BEFORE constructing any disk path, blocking
-//! path-traversal via crafted Maven coordinates (V5 Input Validation,
-//! mirrors `safe_extract_path` in Phase 2).
+//! path-traversal via crafted Maven coordinates (mirrors
+//! `safe_extract_path`).
 
 use crate::loader::error::LoaderError;
 
@@ -280,11 +280,11 @@ mod tests {
     }
 
     // -----------------------------------------------------------------
-    // GAP-7-C fixtures (07.2-02): 4- and 5-segment Maven coordinates
+    // 4- and 5-segment Maven coordinates
     // -----------------------------------------------------------------
     // The Apache Maven coord layout per https://maven.apache.org/pom.html#Maven_Coordinates is:
     //   groupId:artifactId:version[:classifier[:extension]]
-    // The original parser (07-01) hardcoded splitn(3, ':') and rejected
+    // The original parser hardcoded splitn(3, ':') and rejected
     // 4- and 5-segment coords. NeoForge's installer-produced version JSON
     // for MC 21.4.x references `net.neoforged:mergetool:2.0.0:api` (a real
     // upstream artifact published with classifier `api`); harvest panicked
@@ -292,7 +292,7 @@ mod tests {
 
     #[test]
     fn test_parse_maven_coord_accepts_4_segment_classifier() {
-        // GAP-7-C trigger: real-world coord from NeoForge 21.4.x installer output.
+        // Real-world coord from NeoForge 21.4.x installer output.
         let c = parse_maven_coord("net.neoforged:mergetool:2.0.0:api").unwrap();
         assert_eq!(c.group, "net.neoforged");
         assert_eq!(c.artifact, "mergetool");
@@ -303,15 +303,14 @@ mod tests {
 
     #[test]
     fn test_maven_coord_to_path_4_segment_classifier_neoforge_mergetool() {
-        // The exact failing coord from the 2026-05-07 UAT -- pins the GAP-7-C closure.
+        // The exact failing coord from the 2026-05-07 live run -- pins the fix.
         let p = maven_coord_to_path("net.neoforged:mergetool:2.0.0:api").unwrap();
         assert_eq!(p, "net/neoforged/mergetool/2.0.0/mergetool-2.0.0-api.jar");
     }
 
     #[test]
     fn test_maven_coord_to_path_5_segment_classifier_extension() {
-        // LWJGL natives shape -- Phase 12 launch wiring will need this; closing
-        // GAP-7-C delivers the infrastructure forward.
+        // LWJGL natives shape -- launch wiring will need this.
         let p = maven_coord_to_path("org.lwjgl:lwjgl-glfw:3.3.3:natives-linux:zip").unwrap();
         assert_eq!(
             p,

@@ -1,6 +1,6 @@
-//! Fabric meta API HTTP client. (8.4-marker)
+//! Fabric meta API HTTP client.
 //!
-//! Endpoints (verified 2026-04-26 -- see 06-RESEARCH.md §API Reference):
+//! Endpoints (verified 2026-04-26):
 //!   GET /v2/versions/loader
 //!   GET /v2/versions/loader/{game_version}/{loader_version}/profile/json
 //!
@@ -29,10 +29,10 @@ struct FabricLoaderItem {
 }
 
 // LoaderLibrary is the canonical shared type defined in src/loader/types.rs
-// by 06-01. Fabric and Quilt clients both import this single nominal type.
+// Fabric and Quilt clients both import this single nominal type.
 
 /// Parsed loader profile returned by `fetch_profile`.
-/// `raw_bytes` is the verbatim API response body (written to disk by 06-05
+/// `raw_bytes` is the verbatim API response body (written to disk
 /// to preserve any future fields not yet known to this struct).
 #[derive(Debug, Clone)]
 pub struct FabricProfile {
@@ -179,17 +179,16 @@ impl FabricMetaClient {
 // -----------------------------------------------------------------------
 // to_mojang_shape -- translate fabric-meta wire shape to Mojang on-disk shape.
 //
-// Phase 8.4 (round-4 BLOCKER closure GAP-LIBRARY-SHAPE-08): the launcher's
-// Library struct deserialises ONLY the Mojang shape (downloads.artifact.{path,
-// url, sha1?, size?}). Phase 6 used to write the verbatim fabric-meta wire
-// shape (top-level url/sha1/size per library, no `downloads` block) into
-// versions/{loader-id}/{loader-id}.json -- silently dropping every library's
-// hash + url on the launcher's deserialise step, leaving downloads.artifact
-// == None, leaving the loader's own JAR off the classpath, leaving JVM unable
-// to find KnotClient. This translator runs at the atomic_write boundary so
+// The launcher's Library struct deserialises ONLY the Mojang shape
+// (downloads.artifact.{path, url, sha1?, size?}). Writing the verbatim
+// fabric-meta wire shape (top-level url/sha1/size per library, no
+// `downloads` block) into versions/{loader-id}/{loader-id}.json would
+// silently drop every library's hash + url on the launcher's deserialise
+// step, leave downloads.artifact == None, keep the loader's own JAR off the
+// classpath, and leave the JVM unable to find KnotClient. This translator runs at the atomic_write boundary so
 // the on-disk JSON is Mojang shape; the launcher reads ONE shape.
 //
-// FORBIDS (round-4 plan):
+// FORBIDS:
 //   1. NEVER drop a library entry. count_in_translated == count_in_source.
 //   2. NEVER add Optional flat fields to Library. Translation is the path.
 // -----------------------------------------------------------------------
@@ -472,7 +471,7 @@ mod tests {
 
     /// Real fabric-meta JSON sample BYTE-EQUIVALENT to a fragment of
     /// ~/.local/share/ichr/versions/fabric-loader-0.19.2-1.20.4/
-    ///   fabric-loader-0.19.2-1.20.4.json (round-4 plan FORBID #4: production
+    ///   fabric-loader-0.19.2-1.20.4.json (production
     /// shape only; do not synthesise; do not fatten).
     const REAL_FABRIC_META_BYTES: &[u8] = br#"{"id":"fabric-loader-0.19.2-1.20.4","inheritsFrom":"1.20.4","releaseTime":"2026-05-07T02:57:33+0000","time":"2026-05-07T02:57:33+0000","type":"release","mainClass":"net.fabricmc.loader.impl.launch.knot.KnotClient","arguments":{"game":[],"jvm":["-DFabricMcEmu= net.minecraft.client.main.Main "]},"libraries":[{"name":"org.ow2.asm:asm:9.9","url":"https://maven.fabricmc.net/","md5":"6d1dd0482c03a6dc1807d9d004456021","sha1":"c29635c8a7afa03d74b33c1884df8abb2b3f3dcc","sha256":"03d99a74ad1ee5c71334ef67437f4ef4fe3488caa7c96d8645abc73c8e2017d4","sha512":"197a4fb3ecb34d05ac555c6a510e69affcb1e476f24c5e935ad513ecdabf74b45aa1b0e0b25dbe91224fc6db7959b2677ea5876ee49e7487265e2a29c560c21c","size":126122},{"name":"net.fabricmc:sponge-mixin:0.17.2+mixin.0.8.7","url":"https://maven.fabricmc.net/","md5":"4b6b96074976cc7aa096b9e569ca623e","sha1":"edf98d1d98229e46e36c61774ae2b54dcd852981","sha256":"95cef6aebd9da1559cf9c4624eafae2ce1242d0167e3587d5d62c488e45b6999","sha512":"89044dca9a63bd5f2ceec09bfcb5807f1b294026665294bae7a9a980da89bd86c6d441eb38c92c89ca0efe86884c0730dab348d27633ef1e3970ed9eb5c30a4e","size":1540039},{"name":"net.fabricmc:intermediary:1.20.4","url":"https://maven.fabricmc.net/"},{"name":"net.fabricmc:fabric-loader:0.19.2","url":"https://maven.fabricmc.net/"}]}"#;
 
@@ -480,7 +479,7 @@ mod tests {
     fn test_to_mojang_shape_translates_real_fabric_sample_into_mojang_library() {
         let translated = to_mojang_shape(REAL_FABRIC_META_BYTES).expect("translate ok");
 
-        // Library count invariant (round-4 FORBID #1):
+        // Library count invariant:
         // count_in_translated == count_in_source.
         let source_v: serde_json::Value = serde_json::from_slice(REAL_FABRIC_META_BYTES).unwrap();
         let translated_v: serde_json::Value = serde_json::from_slice(&translated).unwrap();

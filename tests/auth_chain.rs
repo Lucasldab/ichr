@@ -1,4 +1,4 @@
-//! End-to-end integration test for the Phase 4 auth chain.
+//! End-to-end integration test for the auth chain.
 //!
 //! Uses httpmock to simulate every Microsoft endpoint against a single
 //! MockServer host (all paths disambiguated by URL path). Runs the full

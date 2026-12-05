@@ -1,10 +1,9 @@
 //! Library rule evaluation.
 //!
 //! Spec: empty rules array -> include. Non-empty: start `included = false`,
-//! iterate top-down; last matching rule's `action` wins. See
-//! 02-RESEARCH.md §6 and PITFALLS.md Pitfall 3.
+//! iterate top-down; last matching rule's `action` wins.
 //!
-//! Feature flags (Phase 3): RuleContext will grow a `features: HashSet<String>`
+//! Feature flags: RuleContext will grow a `features: HashSet<String>`
 //! field; for now an empty default suffices and any feature-gated rule fails.
 
 use std::collections::HashSet;
@@ -13,7 +12,7 @@ use super::types::Rule;
 use crate::domain::platform::{Arch, OsName};
 
 /// Evaluation context for rules. Captures OS, arch, and feature flags.
-/// Phase 2 seeds features as an empty set; Phase 3 populates `is_demo_user`
+/// Features start as an empty set; the launcher populates `is_demo_user`
 /// and `has_custom_resolution` from the launch request.
 #[derive(Debug, Clone)]
 pub struct RuleContext {
@@ -62,8 +61,8 @@ pub fn evaluate_rules(rules: &[Rule], ctx: &RuleContext) -> bool {
             // `version` regex: skip evaluation in v1 (treat as match-if-absent)
         });
         // Features: if the rule specifies a features object, every key-value
-        // pair whose value is `true` must be present in ctx.features. Phase 2
-        // uses an empty feature set, so any feature-gated rule fails to match.
+        // pair whose value is `true` must be present in ctx.features. An
+        // empty feature set is the default, so any feature-gated rule fails to match.
         let features_match = match rule.features.as_ref() {
             None => true,
             Some(v) => features_all_satisfied(v, &ctx.features),

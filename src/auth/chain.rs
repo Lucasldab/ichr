@@ -1,6 +1,6 @@
 //! End-to-end auth chain orchestrator.
 //!
-//! Two entry points (called by `src/auth/service.rs` in plan 04-07):
+//! Two entry points (called by `src/auth/service.rs`):
 //!
 //! 1. `run_full_auth` -- after device-code completes, walk XBL → XSTS →
 //!    MC login → entitlement → profile and produce an `Account`
@@ -15,8 +15,8 @@
 //!
 //! No persistence here; chain.rs is pure "walk the endpoints".
 //!
-//! Pitfalls: token values never appear in `tracing::` macro field args
-//! (pitfall 16); `#[tracing::instrument(skip_all)]` on both entry points.
+//! Token values never appear in `tracing::` macro field args;
+//! `#[tracing::instrument(skip_all)]` on both entry points.
 
 use std::time::SystemTime;
 
@@ -173,7 +173,7 @@ pub async fn run_full_auth(
 /// output (including a fresh refresh_token -- Microsoft rotates them).
 ///
 /// Called at each launch. On `AuthError::RefreshFailed`, caller must
-/// clear the stored account and prompt for re-auth (AUTH-03 behavior).
+/// clear the stored account and prompt for re-auth.
 ///
 /// Decision: always runs the full refresh path regardless of token age
 /// because Minecraft access tokens expire in 24h and we cannot know

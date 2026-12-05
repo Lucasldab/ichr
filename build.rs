@@ -3,7 +3,7 @@
 //! Declares `longPathAware=true` so the launcher binary AND its child
 //! JVM processes can operate on paths longer than 260 chars on Windows
 //! 10/11. No-op on non-Windows targets via the `CARGO_CFG_WINDOWS`
-//! guard. Required for PLAT-04 (Phase 12).
+//! guard.
 //!
 //! `new_manifest()` defaults already enable:
 //!   long_path_aware     = Enabled

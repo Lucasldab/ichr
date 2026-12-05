@@ -2,7 +2,6 @@
 //!
 //! All structs use `#[serde(default)]` on optional fields for forward-compat
 //! (unknown fields are silently ignored -- no `deny_unknown_fields`).
-//! See PITFALLS.md Pitfall 5 and 02-RESEARCH.md §1–§5.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -292,7 +291,7 @@ pub struct ResolvedVersion {
     /// (no `inheritsFrom`), this equals `id`. Used by the classpath builder
     /// to construct `paths.version_jar(&self.root_id)` -- the loader's
     /// `paths.version_jar(&self.id)` would resolve to a non-existent file
-    /// because Phase 6's loader install only writes `{loader-id}.json`
+    /// because the loader installer only writes `{loader-id}.json`
     /// (never `{loader-id}.jar`); the JAR is inherited from vanilla.
     pub root_id: String,
     pub version_type: String,
