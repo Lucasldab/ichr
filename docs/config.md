@@ -81,6 +81,8 @@ Wire format:
 - A bare letter, e.g. `"q"` or `"L"`. **Uppercase letter implies
   Shift** (so `"L"` is what currently opens the loader picker;
   `"l"` is the lowercase MC-filter toggle in browsers).
+- A punctuation key, e.g. `"?"`. It matches whether or not the
+  terminal reports Shift with it.
 - Modifier prefixes joined with `+`: `"Ctrl+L"`, `"Ctrl+Shift+s"`,
   `"Alt+Tab"`. Modifier names are case-insensitive.
 - Named keys: `Enter`, `Esc`, `Tab`, `BackTab`, `Backspace`, `Up`,

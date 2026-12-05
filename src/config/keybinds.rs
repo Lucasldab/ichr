@@ -83,20 +83,19 @@ impl KeySpec {
     /// is exact for `Char(_)` (case-sensitive, deliberately).
     pub fn matches(&self, ev: &KeyEvent) -> bool {
         // Modifier comparison is mostly exact, with one tolerance: for
-        // an uppercase Char binding, the SHIFT bit is treated as
-        // already-implied by the letter case. Some terminals report
+        // an uppercase or symbol Char binding, the SHIFT bit is treated
+        // as already-implied by the character. Some terminals report
         // Shift+L as `Char('L')` with NO SHIFT modifier (the case
-        // alone signals Shift); others set the bit. Accept both.
-        let is_uppercase_char = matches!(
-            self.code,
-            KeyCode::Char(c) if c.is_ascii_uppercase()
-        );
-        let self_mods = if is_uppercase_char {
+        // alone signals Shift), and `?` as `Char('?')` with or without
+        // SHIFT. Accept both.
+        let shift_implied =
+            |code: KeyCode| matches!(code, KeyCode::Char(c) if shift_is_implied_by(c));
+        let self_mods = if shift_implied(self.code) {
             self.modifiers - KeyModifiers::SHIFT
         } else {
             self.modifiers
         };
-        let ev_mods = if matches!(ev.code, KeyCode::Char(c) if c.is_ascii_uppercase()) {
+        let ev_mods = if shift_implied(ev.code) {
             ev.modifiers - KeyModifiers::SHIFT
         } else {
             ev.modifiers
@@ -117,6 +116,12 @@ impl KeySpec {
             (a, b) => a == b,
         }
     }
+}
+
+/// True for characters whose Shift state is carried by the character
+/// itself: uppercase letters and ASCII punctuation (`?`, `!`, `/`).
+fn shift_is_implied_by(c: char) -> bool {
+    c.is_ascii_uppercase() || c.is_ascii_punctuation()
 }
 
 /// Map of `ActionKey` -> `KeySpec`. `Default` populates every slot
@@ -487,6 +492,18 @@ mod tests {
         assert!(keyspec_from_wire("Banana").is_err());
         assert!(keyspec_from_wire("Ctrl+").is_err());
         assert!(keyspec_from_wire("Hyper+a").is_err());
+    }
+
+    #[test]
+    fn symbol_binding_matches_with_or_without_shift() {
+        let kb: Keybinds = toml::from_str(r#"browser_begin_search = "?""#).unwrap();
+        for mods in [KeyModifiers::NONE, KeyModifiers::SHIFT] {
+            assert!(kb.matches(ActionKey::BrowserBeginSearch, &ev(KeyCode::Char('?'), mods)));
+        }
+        assert!(!kb.matches(
+            ActionKey::BrowserBeginSearch,
+            &ev(KeyCode::Char('?'), KeyModifiers::CONTROL)
+        ));
     }
 
     #[test]

@@ -56,7 +56,7 @@ pub fn map_pack_browser_event(ev: CtEvent, state: &AppState) -> Option<Action> {
             });
         }
     }
-    browser::map_event(ev, b.is_searching, false).map(Action::PackBrowser)
+    browser::map_event(ev, b.is_searching, false, &state.config.keybinds).map(Action::PackBrowser)
 }
 
 #[cfg(test)]

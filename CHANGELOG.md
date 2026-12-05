@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The CurseForge loader chip filters the search.** Setting it to "any"
   used to change only the chip's label; results stayed limited to the
   instance's loader.
+- **The browser keybind settings work.** `browser_begin_search`,
+  `browser_toggle_mc_filter` and `browser_toggle_loader_filter` used to
+  change only the on-screen hints; the browsers still answered to `/`, `v`
+  and `l`. They now answer to the configured keys, and a punctuation
+  binding such as `"?"` matches whether or not the terminal reports Shift.
 
 ### Changed
 

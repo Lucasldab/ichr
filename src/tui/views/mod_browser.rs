@@ -11,7 +11,7 @@ use ratatui::text::Line;
 use ratatui::Frame;
 
 use crate::tui::app::{Action, ActiveView, AppState};
-use crate::tui::browser::{self, thousands, BrowserLook, DetailView, FILTER_FOOTER_KEYS};
+use crate::tui::browser::{self, thousands, BrowserLook, DetailView};
 
 pub fn render_mod_browser(f: &mut Frame, area: Rect, state: &AppState) {
     let ActiveView::ModBrowser(b) = &state.active_view else {
@@ -23,7 +23,7 @@ pub fn render_mod_browser(f: &mut Frame, area: Rect, state: &AppState) {
         search_target: "Modrinth".to_string(),
         noun: "mod",
         filter_chips: true,
-        footer_keys: FILTER_FOOTER_KEYS,
+        footer_keys: "",
         icon_rows: true,
     };
     let detail = DetailView {
@@ -51,7 +51,7 @@ pub fn map_mod_browser_event(ev: CtEvent, state: &AppState) -> Option<Action> {
     let ActiveView::ModBrowser(b) = &state.active_view else {
         return None;
     };
-    browser::map_event(ev, b.is_searching, true).map(Action::ModBrowser)
+    browser::map_event(ev, b.is_searching, true, &state.config.keybinds).map(Action::ModBrowser)
 }
 
 #[cfg(test)]

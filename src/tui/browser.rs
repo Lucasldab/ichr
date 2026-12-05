@@ -18,7 +18,7 @@
 //!  - [`render`] draws the browser given a [`BrowserLook`] and the
 //!    adapter's [`DetailView`].
 
-use ratatui::crossterm::event::{Event as CtEvent, KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{Event as CtEvent, KeyCode, KeyModifiers};
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -26,7 +26,7 @@ use ratatui::widgets::{Block, List, ListItem, Paragraph, Wrap};
 use ratatui::Frame;
 use ratatui_image::Image;
 
-use crate::config::Palette;
+use crate::config::{ActionKey, Keybinds, Palette};
 use crate::icons::IconSource;
 use crate::mods::curseforge::types::CurseForgeSearchHit;
 use crate::mods::types::{ModBrowserFetchState, ModrinthSearchHit};
@@ -221,34 +221,50 @@ pub(crate) fn next_scroll_offset(
 /// Translate a terminal event into a browser input.
 ///
 /// - **Browse mode** (`is_searching == false`): Up/Down/`j`/`k` move,
-///   Enter activates, `/` begins search, `v`/`l` toggle the filter chips
-///   (only when `filter_chips`), Esc closes, other keys are ignored.
+///   Enter activates, Esc closes. The configured `browser_begin_search`
+///   key (default `/`) begins search and `browser_toggle_mc_filter` /
+///   `browser_toggle_loader_filter` (default `v` / `l`) toggle the filter
+///   chips (only when `filter_chips`); configured keys win over `j`/`k`.
+///   Other keys are ignored.
 /// - **Search mode**: Up/Down move, Enter activates, Esc exits search,
 ///   Backspace pops, every printable char types.
 /// - Bracketed paste always types (and enters search mode).
 ///
 /// Catalogue-specific browse keys (e.g. `D` in the pack browser) are
 /// handled by the adapter before calling this.
-pub fn map_event(ev: CtEvent, is_searching: bool, filter_chips: bool) -> Option<BrowserInput> {
-    let (code, modifiers) = match ev {
+pub fn map_event(
+    ev: CtEvent,
+    is_searching: bool,
+    filter_chips: bool,
+    keys: &Keybinds,
+) -> Option<BrowserInput> {
+    let key = match ev {
         CtEvent::Paste(s) => return Some(BrowserInput::Paste(s)),
-        CtEvent::Key(KeyEvent {
-            code, modifiers, ..
-        }) => (code, modifiers),
+        CtEvent::Key(key) => key,
         _ => return None,
     };
-    let plain = !modifiers.contains(KeyModifiers::CONTROL);
-    match code {
-        KeyCode::Up => Some(BrowserInput::Move(-1)),
-        KeyCode::Down => Some(BrowserInput::Move(1)),
-        KeyCode::Enter => Some(BrowserInput::Activate),
-        KeyCode::Esc if is_searching => Some(BrowserInput::ExitSearch),
-        KeyCode::Esc => Some(BrowserInput::Close),
-        KeyCode::Backspace if is_searching => Some(BrowserInput::Backspace),
-        KeyCode::Char(c) if is_searching && plain => Some(BrowserInput::Type(c)),
-        KeyCode::Char('/') if plain => Some(BrowserInput::BeginSearch),
-        KeyCode::Char('v') if plain && filter_chips => Some(BrowserInput::ToggleMcFilter),
-        KeyCode::Char('l') if plain && filter_chips => Some(BrowserInput::ToggleLoaderFilter),
+    let plain = !key.modifiers.contains(KeyModifiers::CONTROL);
+    match key.code {
+        KeyCode::Up => return Some(BrowserInput::Move(-1)),
+        KeyCode::Down => return Some(BrowserInput::Move(1)),
+        KeyCode::Enter => return Some(BrowserInput::Activate),
+        KeyCode::Esc if is_searching => return Some(BrowserInput::ExitSearch),
+        KeyCode::Esc => return Some(BrowserInput::Close),
+        KeyCode::Backspace if is_searching => return Some(BrowserInput::Backspace),
+        KeyCode::Char(c) if is_searching && plain => return Some(BrowserInput::Type(c)),
+        _ if is_searching => return None,
+        _ => {}
+    }
+    if keys.matches(ActionKey::BrowserBeginSearch, &key) {
+        return Some(BrowserInput::BeginSearch);
+    }
+    if filter_chips && keys.matches(ActionKey::BrowserToggleMcFilter, &key) {
+        return Some(BrowserInput::ToggleMcFilter);
+    }
+    if filter_chips && keys.matches(ActionKey::BrowserToggleLoaderFilter, &key) {
+        return Some(BrowserInput::ToggleLoaderFilter);
+    }
+    match key.code {
         KeyCode::Char('k') if plain => Some(BrowserInput::Move(-1)),
         KeyCode::Char('j') if plain => Some(BrowserInput::Move(1)),
         _ => None,
@@ -305,9 +321,6 @@ impl BrowserHit for CurseForgeSearchHit {
     }
 }
 
-/// Footer keys for catalogues with filter chips.
-pub(crate) const FILTER_FOOTER_KEYS: &str = "v MC-filter  l loader-filter";
-
 /// Catalogue-specific wording and layout switches.
 pub(crate) struct BrowserLook<'a> {
     /// Header text, e.g. `Mods -- main`.
@@ -318,7 +331,8 @@ pub(crate) struct BrowserLook<'a> {
     pub search_target: String,
     /// Singular item noun: `mod`, `pack`.
     pub noun: &'a str,
-    /// Show the MC / loader chips in the header.
+    /// Show the MC / loader chips in the header and their keys in the
+    /// footer.
     pub filter_chips: bool,
     /// Catalogue keys shown in the footer between nav and `Esc back`.
     pub footer_keys: &'a str,
@@ -368,13 +382,23 @@ pub(crate) fn render<H: BrowserHit, D>(
     }
     render_detail(f, body[1], state, browser, look, detail);
 
+    let keys = &state.config.keybinds;
+    let mut catalogue_keys = Vec::new();
+    if look.filter_chips {
+        catalogue_keys.push(format!(
+            "{} MC-filter  {} loader-filter",
+            keys.label(ActionKey::BrowserToggleMcFilter),
+            keys.label(ActionKey::BrowserToggleLoaderFilter)
+        ));
+    }
+    if !look.footer_keys.is_empty() {
+        catalogue_keys.push(look.footer_keys.to_string());
+    }
+    let catalogue_keys = catalogue_keys.join("  ");
     let footer = if browser.search.is_empty() {
-        format!("↑/k ↓/j  Enter install  {}  Esc back", look.footer_keys)
+        format!("↑/k ↓/j  Enter install  {catalogue_keys}  Esc back")
     } else {
-        format!(
-            "↑/k ↓/j  Enter install  {}  Esc back  Backspace clear",
-            look.footer_keys
-        )
+        format!("↑/k ↓/j  Enter install  {catalogue_keys}  Esc back  Backspace clear")
     };
     f.render_widget(
         Paragraph::new(footer).style(Style::default().add_modifier(Modifier::DIM)),
@@ -409,7 +433,8 @@ fn render_header<H, D>(
         .and_then(|m| m.loader.as_ref().map(|l| loader_kind_str(l.kind)))
         .unwrap_or("vanilla");
     let accent = Style::default().fg(palette.accent.to_color());
-    let chip = |any: bool, label: &str, current: &str, key: char| {
+    let keys = &state.config.keybinds;
+    let chip = |any: bool, label: &str, current: &str, key: String| {
         if any {
             Span::styled(format!("[{label}: any ({key}=any)]"), accent)
         } else {
@@ -418,9 +443,19 @@ fn render_header<H, D>(
     };
     let line = Line::from(vec![
         Span::styled(format!("{}    ", look.title), Style::default()),
-        chip(browser.filters.mc_any, "MC", &inst_mc, 'v'),
+        chip(
+            browser.filters.mc_any,
+            "MC",
+            &inst_mc,
+            keys.label(ActionKey::BrowserToggleMcFilter),
+        ),
         Span::raw("  "),
-        chip(browser.filters.loader_any, "Loader", inst_loader, 'l'),
+        chip(
+            browser.filters.loader_any,
+            "Loader",
+            inst_loader,
+            keys.label(ActionKey::BrowserToggleLoaderFilter),
+        ),
     ]);
     f.render_widget(Paragraph::new(line).block(block), area);
 }
@@ -436,10 +471,7 @@ fn render_search_bar<H, D>(
     // the configured key label so rebinding `browser_begin_search` shows up
     // here; `Esc` is literal because exit-search is not configurable.
     let palette = &state.config.colors;
-    let search_label = state
-        .config
-        .keybinds
-        .label(crate::config::ActionKey::BrowserBeginSearch);
+    let search_label = state.config.keybinds.label(ActionKey::BrowserBeginSearch);
     let search = &browser.search;
     let (text, style) = if browser.is_searching {
         (
@@ -779,9 +811,14 @@ fn loader_kind_str(kind: crate::domain::instance::ModloaderKind) -> &'static str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::crossterm::event::KeyEvent;
 
     fn key(code: KeyCode) -> CtEvent {
         CtEvent::Key(KeyEvent::new(code, KeyModifiers::NONE))
+    }
+
+    fn kb() -> Keybinds {
+        Keybinds::default()
     }
 
     fn browser(results: usize) -> SearchBrowser<u32> {
@@ -794,7 +831,7 @@ mod tests {
 
     #[test]
     fn browse_mode_keys_are_commands() {
-        let m = |c| map_event(key(KeyCode::Char(c)), false, true);
+        let m = |c| map_event(key(KeyCode::Char(c)), false, true, &kb());
         assert_eq!(m('j'), Some(BrowserInput::Move(1)));
         assert_eq!(m('k'), Some(BrowserInput::Move(-1)));
         assert_eq!(m('v'), Some(BrowserInput::ToggleMcFilter));
@@ -802,31 +839,76 @@ mod tests {
         assert_eq!(m('/'), Some(BrowserInput::BeginSearch));
         assert_eq!(m('x'), None);
         assert_eq!(
-            map_event(key(KeyCode::Esc), false, true),
+            map_event(key(KeyCode::Esc), false, true, &kb()),
             Some(BrowserInput::Close)
+        );
+    }
+
+    /// Regression: the browser used to hard-code `/`, `v` and `l` and
+    /// ignore the `browser_*` keybind settings.
+    #[test]
+    fn browse_mode_honours_configured_binds() {
+        let kb: Keybinds = toml::from_str(
+            r#"
+            browser_begin_search = "?"
+            browser_toggle_mc_filter = "Ctrl+v"
+            browser_toggle_loader_filter = "L"
+            "#,
+        )
+        .unwrap();
+        let m = |code, mods| map_event(CtEvent::Key(KeyEvent::new(code, mods)), false, true, &kb);
+        let none = KeyModifiers::NONE;
+        assert_eq!(m(KeyCode::Char('?'), none), Some(BrowserInput::BeginSearch));
+        assert_eq!(
+            m(KeyCode::Char('?'), KeyModifiers::SHIFT),
+            Some(BrowserInput::BeginSearch)
+        );
+        assert_eq!(
+            m(KeyCode::Char('v'), KeyModifiers::CONTROL),
+            Some(BrowserInput::ToggleMcFilter)
+        );
+        assert_eq!(
+            m(KeyCode::Char('L'), KeyModifiers::SHIFT),
+            Some(BrowserInput::ToggleLoaderFilter)
+        );
+        // The defaults no longer act.
+        for c in ['/', 'v', 'l'] {
+            assert_eq!(m(KeyCode::Char(c), none), None, "{c}");
+        }
+        // Navigation and search-mode typing are unchanged.
+        assert_eq!(m(KeyCode::Char('j'), none), Some(BrowserInput::Move(1)));
+        assert_eq!(
+            map_event(key(KeyCode::Char('?')), true, true, &kb),
+            Some(BrowserInput::Type('?'))
         );
     }
 
     #[test]
     fn filter_keys_ignored_without_chips() {
-        assert_eq!(map_event(key(KeyCode::Char('v')), false, false), None);
-        assert_eq!(map_event(key(KeyCode::Char('l')), false, false), None);
+        assert_eq!(
+            map_event(key(KeyCode::Char('v')), false, false, &kb()),
+            None
+        );
+        assert_eq!(
+            map_event(key(KeyCode::Char('l')), false, false, &kb()),
+            None
+        );
     }
 
     #[test]
     fn search_mode_types_every_letter() {
         for c in ['v', 'l', 'j', 'k', '/', 'D'] {
             assert_eq!(
-                map_event(key(KeyCode::Char(c)), true, true),
+                map_event(key(KeyCode::Char(c)), true, true, &kb()),
                 Some(BrowserInput::Type(c))
             );
         }
         assert_eq!(
-            map_event(key(KeyCode::Esc), true, true),
+            map_event(key(KeyCode::Esc), true, true, &kb()),
             Some(BrowserInput::ExitSearch)
         );
         assert_eq!(
-            map_event(key(KeyCode::Backspace), true, true),
+            map_event(key(KeyCode::Backspace), true, true, &kb()),
             Some(BrowserInput::Backspace)
         );
     }
@@ -835,15 +917,15 @@ mod tests {
     fn arrows_and_enter_work_in_both_modes() {
         for searching in [false, true] {
             assert_eq!(
-                map_event(key(KeyCode::Up), searching, true),
+                map_event(key(KeyCode::Up), searching, true, &kb()),
                 Some(BrowserInput::Move(-1))
             );
             assert_eq!(
-                map_event(key(KeyCode::Down), searching, true),
+                map_event(key(KeyCode::Down), searching, true, &kb()),
                 Some(BrowserInput::Move(1))
             );
             assert_eq!(
-                map_event(key(KeyCode::Enter), searching, true),
+                map_event(key(KeyCode::Enter), searching, true, &kb()),
                 Some(BrowserInput::Activate)
             );
         }
@@ -851,14 +933,14 @@ mod tests {
 
     #[test]
     fn backspace_ignored_in_browse_mode() {
-        assert_eq!(map_event(key(KeyCode::Backspace), false, true), None);
+        assert_eq!(map_event(key(KeyCode::Backspace), false, true, &kb()), None);
     }
 
     #[test]
     fn paste_maps_in_both_modes() {
         for searching in [false, true] {
             assert_eq!(
-                map_event(CtEvent::Paste("fabric api".into()), searching, true),
+                map_event(CtEvent::Paste("fabric api".into()), searching, true, &kb()),
                 Some(BrowserInput::Paste("fabric api".into()))
             );
         }
@@ -867,8 +949,8 @@ mod tests {
     #[test]
     fn ctrl_letters_are_ignored() {
         let ev = CtEvent::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL));
-        assert_eq!(map_event(ev.clone(), false, true), None);
-        assert_eq!(map_event(ev, true, true), None);
+        assert_eq!(map_event(ev.clone(), false, true, &kb()), None);
+        assert_eq!(map_event(ev, true, true, &kb()), None);
     }
 
     /// A query may start with any of the command letters: `/` then the
@@ -877,9 +959,9 @@ mod tests {
     fn query_can_start_with_command_letters() {
         for c in ['v', 'l', 'j', 'k'] {
             let mut b = browser(3);
-            let begin = map_event(key(KeyCode::Char('/')), b.is_searching, true).unwrap();
+            let begin = map_event(key(KeyCode::Char('/')), b.is_searching, true, &kb()).unwrap();
             assert_eq!(b.apply(begin), BrowserOutcome::Nothing);
-            let typed = map_event(key(KeyCode::Char(c)), b.is_searching, true).unwrap();
+            let typed = map_event(key(KeyCode::Char(c)), b.is_searching, true, &kb()).unwrap();
             assert_eq!(b.apply(typed), BrowserOutcome::Search);
             assert_eq!(b.search, c.to_string());
             assert_eq!(b.filters, BrowserFilters::default());
