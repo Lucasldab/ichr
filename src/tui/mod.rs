@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod browser;
+pub mod effects;
 pub mod jobs;
 pub mod run;
 pub mod terminal;
