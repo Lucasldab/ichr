@@ -33,6 +33,15 @@ use crate::mods::types::{
 use crate::mojang::types::VersionEntry;
 use crate::packs::kind::PackKind;
 use crate::tasks::{JobId, TaskEvent};
+use crate::tui::browser::{BrowserInput, BrowserOutcome, SearchBrowser};
+
+/// Browser state for Modrinth mods.
+pub type ModSearchBrowser = SearchBrowser<ModrinthSearchHit, ModrinthProjectDetail>;
+/// Browser state for CurseForge mods.
+pub type CfSearchBrowser = SearchBrowser<
+    crate::mods::curseforge::types::CurseForgeSearchHit,
+    crate::mods::curseforge::types::CurseForgeProjectDetail,
+>;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub enum VersionFilter {
@@ -150,38 +159,9 @@ pub enum ActiveView {
         to_loader: String,
         type_switch: bool,
     },
-    /// Phase 8 (MOD-01): full-screen split-pane Modrinth mod browser.
-    /// Rendered by `src/tui/views/mod_browser.rs` (added in 08-08).
-    ModBrowser {
-        slug: String,
-        search: String,
-        /// Vim-style explicit search mode. `false` = browse: arrows / `j`/`k`
-        /// nav, `v`/`l` toggle filter chips, Enter opens versions, `/` enters
-        /// search, Esc closes browser. `true` = search: every printable char
-        /// types into `search`, Backspace pops, Esc returns to browse mode.
-        /// Default `false` so users can press filter shortcuts immediately
-        /// after opening the browser. Closes the bug where typing a query
-        /// starting with `v`/`l`/`k`/`j` was impossible because those keys
-        /// were unconditionally consumed as commands while `search` was empty.
-        is_searching: bool,
-        /// None = use instance's MC version; Some("any") = no MC filter; Some(version) = explicit override.
-        mc_filter_override: Option<String>,
-        /// Same shape as mc_filter_override. Default: None (use instance loader).
-        loader_filter_override: Option<String>,
-        /// Cached search results from the most recent Modrinth query.
-        results: Vec<ModrinthSearchHit>,
-        /// Index into `results` of the currently highlighted row.
-        selected: usize,
-        /// "loading" / "ready" / "error" state.
-        fetch_state: ModBrowserFetchState,
-        /// Cached project detail for the right-pane preview. None while in flight.
-        selected_detail: Option<ModrinthProjectDetail>,
-        /// Phase 14: rich-path scroll offset (top of viewport into `results`).
-        /// Halfblocks path ignores this entirely -- it uses `TableState`
-        /// for scroll. Reset to 0 on every `ModBrowserSearchLoaded` so a
-        /// new query starts at the top.
-        scroll_offset: usize,
-    },
+    /// Full-screen Modrinth mod browser (`crate::tui::browser`), rendered
+    /// by `src/tui/views/mod_browser.rs`.
+    ModBrowser(ModSearchBrowser),
     /// Phase 8 (MOD-01): centered modal of available versions for a mod.
     /// Rendered by `src/tui/views/mod_version_picker_modal.rs` (added in 08-08).
     ModVersionPickerModal {
@@ -239,24 +219,9 @@ pub enum ActiveView {
     },
 
     // ── Phase 9 (CurseForge Integration) -- see 09-RESEARCH.md §TUI Integration Plumbing ──
-    /// Phase 9 (MOD-03): full-screen split-pane CurseForge mod browser.
-    /// Mirrors Phase 8's `ModBrowser` shape but binds CurseForge wire types.
-    /// Rendered by `src/tui/views/cf_browser.rs` (added in 09-07).
-    CfBrowser {
-        slug: String,
-        search_input: String,
-        results: Vec<crate::mods::curseforge::types::CurseForgeSearchHit>,
-        selected: usize,
-        /// Reused from Phase 8 -- Loading / Ready / Error(String).
-        fetch_state: crate::mods::types::ModBrowserFetchState,
-        /// None = use instance MC; Some("any") = no MC filter; Some(version) = explicit.
-        mc_filter: Option<String>,
-        /// CurseForge loader filter is an integer modLoaderType (1=Forge, 4=Fabric, 5=Quilt, 6=NeoForge).
-        /// None = use instance loader.
-        loader_filter: Option<i32>,
-        /// Cached project detail for the right-pane preview. None while in flight.
-        selected_detail: Option<crate::mods::curseforge::types::CurseForgeProjectDetail>,
-    },
+    /// Full-screen CurseForge mod browser (`crate::tui::browser`), rendered
+    /// by `src/tui/views/cf_browser.rs`.
+    CfBrowser(CfSearchBrowser),
     /// Phase 9 (MOD-03): centered modal of available files for a CurseForge mod.
     /// Mirrors Phase 8's `ModVersionPickerModal`. Rendered by
     /// `src/tui/views/cf_file_picker_modal.rs` (added in 09-07).
@@ -308,18 +273,11 @@ pub enum ActiveView {
     },
 
     // ── Phase 11 (11-04): Resource + Shader pack views ───────────────────────
-    /// Full-screen Modrinth pack browser parameterised by kind.
+    /// Full-screen Modrinth pack browser (`crate::tui::browser`) for one
+    /// pack kind, rendered by `src/tui/views/pack_browser.rs`.
     PackBrowser {
-        slug: String,
         kind: PackKind,
-        search: String,
-        /// Vim-style explicit search mode (mirrors ModBrowser.is_searching).
-        is_searching: bool,
-        fetch_state: ModBrowserFetchState,
-        results: Vec<ModrinthSearchHit>,
-        selected: usize,
-        /// Phase 14: rich-path scroll offset. See ModBrowser doc.
-        scroll_offset: usize,
+        browser: SearchBrowser<ModrinthSearchHit>,
     },
     /// Full-screen installed-packs list (Resource or Shader).
     /// The `m` keybind opens `InstalledModsList` (Mod kind); Tab cycles to this view.
@@ -739,33 +697,8 @@ pub enum Action {
         slug: String,
         message: String,
     },
-    /// Move the highlighted row in the ModBrowser results list (saturating).
-    ModBrowserMove(isize),
-    /// Enter on a ModBrowser row -- opens the version picker for the selected mod.
-    ModBrowserOpenVersions,
-    /// `v` in ModBrowser -- cycles MC filter (None ↔ Some("any")) and re-emits search.
-    ToggleModMcFilter,
-    /// `l` in ModBrowser -- cycles loader filter (None ↔ Some("any")) and re-emits search.
-    ToggleModLoaderFilter,
-    /// Backspace in ModBrowser search input -- pops last char, re-emits search if empty.
-    ModBrowserBackspaceSearch,
-    /// `/` in ModBrowser browse mode -- enters vim-style search mode so the
-    /// next printable character types into the search bar instead of being
-    /// consumed as a filter / nav shortcut.
-    ModBrowserBeginSearch,
-    /// Esc in ModBrowser search mode -- exits search mode (clears `search`
-    /// and returns to browse mode without closing the browser).
-    ModBrowserExitSearch,
-    /// Esc in ModBrowser -- returns to InstanceList.
-    ModBrowserCancel,
-    /// Printable char into ModBrowser search input. j/k disambiguation lives in the
-    /// keymap (08-08): when search is empty, j/k navigate; otherwise they type.
-    ModBrowserTypeSearch(char),
-    /// Pasted text into ModBrowser search input -- applies on terminals that
-    /// emit `Event::Paste(String)` (bracketed-paste mode, enabled at terminal
-    /// init in 08.1-04). Mirror of `ModBrowserTypeSearch(char)` but appends
-    /// the full pasted string and re-emits the search effect once.
-    ModBrowserPasteSearch(String),
+    /// Input inside the Modrinth mod browser (see `crate::tui::browser`).
+    ModBrowser(BrowserInput),
     /// Async result: project detail (right-pane preview) loaded.
     ModDetailLoaded {
         slug: String,
@@ -874,13 +807,6 @@ pub enum Action {
     OpenCfBrowser {
         slug: String,
     },
-    /// Spawn a CurseForge search effect for the open CfBrowser.
-    CfBrowserSearchStart {
-        slug: String,
-        query: String,
-        mc: Option<String>,
-        loader: Option<i32>,
-    },
     /// Async result: search results loaded for the open CfBrowser.
     CfBrowserSearchLoaded {
         slug: String,
@@ -891,32 +817,14 @@ pub enum Action {
         slug: String,
         error: String,
     },
-    /// Move the highlighted row in the CfBrowser results list (saturating).
-    CfBrowserMoveSelection(i32),
-    /// `v` in CfBrowser -- cycles MC filter (None ↔ Some("any")) and re-emits search.
-    CfBrowserToggleMcFilter,
-    /// `l` in CfBrowser -- cycles loader filter (None ↔ Some(<instance loader>)) and re-emits search.
-    CfBrowserToggleLoaderFilter,
-    /// Enter on a CfBrowser row -- Action ping-pong half 1: emits `Effect::FetchCfMod`.
-    CfBrowserOpenDetail {
-        slug: String,
-        mod_id: u64,
-    },
+    /// Input inside the CurseForge browser (see `crate::tui::browser`).
+    CfBrowser(BrowserInput),
     /// Async result: project detail loaded -- Action ping-pong half 2: emits `Effect::ListCfFiles`.
     /// Mirrors Phase 8's `ModDetailLoaded → ModVersionsLoaded` chain.
     CfBrowserDetailLoaded {
         slug: String,
         detail: crate::mods::curseforge::types::CurseForgeProjectDetail,
     },
-    /// Printable char into CfBrowser search input.
-    CfBrowserTypeSearch(char),
-    /// Pasted text into CfBrowser search input -- applies on terminals that
-    /// emit `Event::Paste(String)` (bracketed-paste mode, enabled at terminal
-    /// init in 08.1-04). Mirror of `CfBrowserTypeSearch(char)` but appends
-    /// the full pasted string and re-emits the search effect once.
-    CfBrowserPasteSearch(String),
-    /// Backspace in CfBrowser search input -- pops last char, re-emits search.
-    CfBrowserBackspaceSearch,
     /// Async result: file list loaded -- transitions to `CfFilePickerModal`.
     CfFilePickerLoaded {
         slug: String,
@@ -1013,20 +921,8 @@ pub enum Action {
         slug: String,
         kind: PackKind,
     },
-    /// Navigate in the pack browser results list.
-    PackBrowserMove(i32),
-    /// Append a character to the pack browser search buffer.
-    PackBrowserTypeSearch(char),
-    /// Delete the last character from the pack browser search buffer.
-    PackBrowserBackspaceSearch,
-    /// Paste a string into the pack browser search buffer.
-    PackBrowserPasteSearch(String),
-    /// `/` in PackBrowser browse mode -- enters vim-style search mode
-    /// (mirrors ModBrowserBeginSearch).
-    PackBrowserBeginSearch,
-    /// Esc in PackBrowser search mode -- exits search mode without closing
-    /// the browser (mirrors ModBrowserExitSearch).
-    PackBrowserExitSearch,
+    /// Input inside the pack browser (see `crate::tui::browser`).
+    PackBrowser(BrowserInput),
     /// Pack browser search results arrived -- slug+kind match guard applied in update().
     PackBrowserSearchLoaded {
         slug: String,
@@ -1039,8 +935,6 @@ pub enum Action {
         kind: PackKind,
         message: String,
     },
-    /// Esc on pack browser -- return to InstanceList.
-    PackBrowserClose,
     /// `D` inside a pack browser -- open the drop-from-path modal.
     PackDropPathOpen {
         slug: String,
@@ -1123,11 +1017,6 @@ pub enum Action {
         slug: String,
         kind: PackKind,
         error: String,
-    },
-    /// Install a pack from a Modrinth version (Enter in pack browser).
-    InstallPackFromBrowser {
-        slug: String,
-        kind: PackKind,
     },
     /// Browser auto-pick stage: full `ModrinthVersion` resolved by the
     /// `Effect::FetchPackVersions` task; `update()` arm dispatches the
@@ -1312,7 +1201,7 @@ pub enum Effect {
     // LOCKED set: `FetchCfMod` + `ListCfFiles` are kept SEPARATE (mirrors
     // Phase 8's ListModVersions / FetchModDetail split). Do NOT add a combined
     // `OpenCfFilePicker` effect -- the design relies on the Action ping-pong
-    // pattern: CfBrowserOpenDetail → FetchCfMod → CfBrowserDetailLoaded →
+    // pattern: CfBrowser(Activate) → FetchCfMod → CfBrowserDetailLoaded →
     // ListCfFiles → CfFilePickerLoaded.
     /// MOD-03: search CurseForge mods matching the query, filtered by MC + loader.
     SearchCurseForge {
@@ -2505,476 +2394,46 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             if state.running_mod_jobs.contains_key(&slug) {
                 return vec![];
             }
-            let (mc, loader) = state
-                .instances
-                .iter()
-                .find(|m| m.slug == slug)
-                .map(|m| (Some(m.mc_version_id.clone()), m.loader.clone()))
-                .unwrap_or((None, None));
-            state.active_view = ActiveView::ModBrowser {
-                slug: slug.clone(),
-                search: String::new(),
-                is_searching: false,
-                mc_filter_override: None,
-                loader_filter_override: None,
-                results: Vec::new(),
-                selected: 0,
-                fetch_state: ModBrowserFetchState::Loading,
-                selected_detail: None,
-                scroll_offset: 0,
-            };
             vec![
-                Effect::SearchModrinth {
-                    slug: slug.clone(),
-                    query: String::new(),
-                    mc,
-                    loader,
-                },
+                show_mod_browser(state, slug.clone()),
                 // Refresh installed-set cache so ModBrowserSearchLoaded can
                 // stamp `already_installed` immune to install/search race.
                 Effect::FetchInstalledMods { slug },
             ]
         }
 
+        Action::ModBrowser(input) => update_mod_browser(state, input),
+
         Action::ModBrowserSearchLoaded { slug, hits } => {
-            // Snapshot installed-set before mutably borrowing active_view.
             let installed = state.installed_mod_project_ids.get(&slug).cloned();
             let icons_on = state.icon_rendering_enabled;
-            let mut effects = Vec::new();
-            if let ActiveView::ModBrowser {
-                slug: cur_slug,
-                results,
-                selected,
-                fetch_state,
-                scroll_offset,
-                ..
-            } = &mut state.active_view
-            {
-                if *cur_slug == slug {
-                    let new_len = hits.len();
-                    *results = hits;
-                    if let Some(set) = installed.as_ref() {
-                        for r in results.iter_mut() {
-                            if set.contains(&r.project_id) {
-                                r.already_installed = true;
-                            }
-                        }
-                    }
-                    *fetch_state = ModBrowserFetchState::Ready;
-                    *selected = (*selected).min(new_len.saturating_sub(1));
-                    // Phase 14: new search resets to the top of the list.
-                    *scroll_offset = 0;
+            match &mut state.active_view {
+                ActiveView::ModBrowser(b) if b.slug == slug => {
+                    b.load_results(hits);
+                    stamp_installed(&mut b.results, installed.as_ref());
                     if icons_on {
-                        // Phase 13: detail-pane fetch for the highlighted hit.
-                        if let Some(hit) = results.get(*selected) {
-                            if let Some(url) = hit.icon_url.clone() {
-                                effects.push(Effect::FetchIcon {
-                                    source: crate::icons::IconSource::Modrinth,
-                                    project_id: hit.project_id.clone(),
-                                    url,
-                                    purpose: crate::icons::IconFetchPurpose::Detail,
-                                });
-                            }
-                        }
-                        // Phase 14: pre-fetch list-row icons for ALL hits so
-                        // the rich path's icon column starts populating
-                        // immediately. IconClient::Semaphore(4) caps in-flight.
-                        for hit in results.iter() {
-                            if let Some(url) = hit.icon_url.clone() {
-                                effects.push(Effect::FetchIcon {
-                                    source: crate::icons::IconSource::Modrinth,
-                                    project_id: hit.project_id.clone(),
-                                    url,
-                                    purpose: crate::icons::IconFetchPurpose::ListRow,
-                                });
-                            }
-                        }
+                        modrinth_result_icons(b)
+                    } else {
+                        vec![]
                     }
                 }
+                _ => vec![],
             }
-            effects
         }
 
         Action::ModBrowserSearchFailed { slug, message } => {
-            if let ActiveView::ModBrowser {
-                slug: cur_slug,
-                fetch_state,
-                ..
-            } = &mut state.active_view
-            {
-                if *cur_slug == slug {
-                    *fetch_state = ModBrowserFetchState::Error(message);
+            if let ActiveView::ModBrowser(b) = &mut state.active_view {
+                if b.slug == slug {
+                    b.fail(message);
                 }
             }
             vec![]
-        }
-
-        Action::ModBrowserMove(delta) => {
-            let icons_on = state.icon_rendering_enabled;
-            let mut effects = Vec::new();
-            if let ActiveView::ModBrowser {
-                results,
-                selected,
-                scroll_offset,
-                ..
-            } = &mut state.active_view
-            {
-                let len = results.len();
-                if len > 0 {
-                    let new_idx = (*selected as isize + delta).clamp(0, len as isize - 1) as usize;
-                    *selected = new_idx;
-                    // Phase 14: rich-path scroll math. We don't know the actual
-                    // viewport row count at action-handling time (render fn has
-                    // the Rect); use a conservative VISIBLE_ROWS_GUESS that
-                    // covers the typical 80x24 terminal layout. The render
-                    // path further clamps via min(actual_visible_rows). Off by
-                    // one row at the bottom is acceptable for navigation.
-                    const VISIBLE_ROWS_GUESS: usize = 8;
-                    *scroll_offset = crate::tui::views::mod_browser::next_scroll_offset(
-                        new_idx,
-                        *scroll_offset,
-                        VISIBLE_ROWS_GUESS,
-                        len,
-                    );
-                    // Phase 13: detail-pane fetch for the new selection.
-                    if icons_on {
-                        if let Some(hit) = results.get(new_idx) {
-                            if let Some(url) = hit.icon_url.clone() {
-                                effects.push(Effect::FetchIcon {
-                                    source: crate::icons::IconSource::Modrinth,
-                                    project_id: hit.project_id.clone(),
-                                    url,
-                                    purpose: crate::icons::IconFetchPurpose::Detail,
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-            effects
-        }
-
-        Action::ModBrowserOpenVersions => {
-            // Capture (slug, project_id, project_title) from the highlighted row.
-            let captured = match &state.active_view {
-                ActiveView::ModBrowser {
-                    slug,
-                    results,
-                    selected,
-                    ..
-                } => results
-                    .get(*selected)
-                    .map(|hit| (slug.clone(), hit.project_id.clone(), hit.title.clone())),
-                _ => None,
-            };
-            let Some((slug, project_id, project_title)) = captured else {
-                return vec![];
-            };
-            // Look up MC + loader from the instance for the version-list query.
-            let (mc, loader) = state
-                .instances
-                .iter()
-                .find(|m| m.slug == slug)
-                .map(|m| (Some(m.mc_version_id.clone()), m.loader.clone()))
-                .unwrap_or((None, None));
-            // Transition to the version picker; rows are filled by ModVersionsLoaded.
-            state.active_view = ActiveView::ModVersionPickerModal {
-                slug: slug.clone(),
-                project_id: project_id.clone(),
-                project_title: project_title.clone(),
-                versions: Vec::new(),
-                selected: 0,
-            };
-            vec![Effect::ListModVersions {
-                slug,
-                project_id,
-                project_title,
-                mc,
-                loader,
-            }]
-        }
-
-        Action::ToggleModMcFilter => {
-            // Cycle: None ↔ Some("any"). Re-emit search with the new filter.
-            let captured = match &mut state.active_view {
-                ActiveView::ModBrowser {
-                    slug,
-                    search,
-                    mc_filter_override,
-                    loader_filter_override,
-                    ..
-                } => {
-                    *mc_filter_override = match mc_filter_override.as_deref() {
-                        None => Some("any".to_string()),
-                        Some(_) => None,
-                    };
-                    Some((
-                        slug.clone(),
-                        search.clone(),
-                        mc_filter_override.clone(),
-                        loader_filter_override.clone(),
-                    ))
-                }
-                _ => None,
-            };
-            let Some((slug, query, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            // Resolve effective MC: override "any" -> no filter, else instance MC.
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = match loader_override.as_deref() {
-                Some("any") => None,
-                _ => inst.and_then(|m| m.loader.clone()),
-            };
-            vec![Effect::SearchModrinth {
-                slug,
-                query,
-                mc,
-                loader,
-            }]
-        }
-
-        Action::ToggleModLoaderFilter => {
-            let captured = match &mut state.active_view {
-                ActiveView::ModBrowser {
-                    slug,
-                    search,
-                    mc_filter_override,
-                    loader_filter_override,
-                    ..
-                } => {
-                    *loader_filter_override = match loader_filter_override.as_deref() {
-                        None => Some("any".to_string()),
-                        Some(_) => None,
-                    };
-                    Some((
-                        slug.clone(),
-                        search.clone(),
-                        mc_filter_override.clone(),
-                        loader_filter_override.clone(),
-                    ))
-                }
-                _ => None,
-            };
-            let Some((slug, query, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = match loader_override.as_deref() {
-                Some("any") => None,
-                _ => inst.and_then(|m| m.loader.clone()),
-            };
-            vec![Effect::SearchModrinth {
-                slug,
-                query,
-                mc,
-                loader,
-            }]
-        }
-
-        Action::ModBrowserBackspaceSearch => {
-            let captured = match &mut state.active_view {
-                ActiveView::ModBrowser {
-                    slug,
-                    search,
-                    mc_filter_override,
-                    loader_filter_override,
-                    ..
-                } => {
-                    search.pop();
-                    Some((
-                        slug.clone(),
-                        search.clone(),
-                        mc_filter_override.clone(),
-                        loader_filter_override.clone(),
-                    ))
-                }
-                _ => None,
-            };
-            let Some((slug, query, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = match loader_override.as_deref() {
-                Some("any") => None,
-                _ => inst.and_then(|m| m.loader.clone()),
-            };
-            vec![Effect::SearchModrinth {
-                slug,
-                query,
-                mc,
-                loader,
-            }]
-        }
-
-        Action::ModBrowserCancel => {
-            state.active_view = ActiveView::default();
-            vec![]
-        }
-
-        Action::ModBrowserBeginSearch => {
-            if let ActiveView::ModBrowser { is_searching, .. } = &mut state.active_view {
-                *is_searching = true;
-            }
-            vec![]
-        }
-
-        Action::ModBrowserExitSearch => {
-            // Exit search mode and clear the buffer. If the buffer had
-            // content, re-emit a fresh search so results reflect the
-            // empty query (matches ModBrowserBackspaceSearch's contract).
-            let captured = match &mut state.active_view {
-                ActiveView::ModBrowser {
-                    slug,
-                    search,
-                    is_searching,
-                    mc_filter_override,
-                    loader_filter_override,
-                    ..
-                } => {
-                    *is_searching = false;
-                    let had_query = !search.is_empty();
-                    search.clear();
-                    if had_query {
-                        Some((
-                            slug.clone(),
-                            mc_filter_override.clone(),
-                            loader_filter_override.clone(),
-                        ))
-                    } else {
-                        None
-                    }
-                }
-                _ => None,
-            };
-            let Some((slug, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = match loader_override.as_deref() {
-                Some("any") => None,
-                _ => inst.and_then(|m| m.loader.clone()),
-            };
-            vec![Effect::SearchModrinth {
-                slug,
-                query: String::new(),
-                mc,
-                loader,
-            }]
-        }
-
-        Action::ModBrowserTypeSearch(c) => {
-            // The j/k disambiguation lives in the keymap (08-08); the update arm
-            // unconditionally appends. Re-emit the search with the new query.
-            let captured = match &mut state.active_view {
-                ActiveView::ModBrowser {
-                    slug,
-                    search,
-                    mc_filter_override,
-                    loader_filter_override,
-                    ..
-                } => {
-                    search.push(c);
-                    Some((
-                        slug.clone(),
-                        search.clone(),
-                        mc_filter_override.clone(),
-                        loader_filter_override.clone(),
-                    ))
-                }
-                _ => None,
-            };
-            let Some((slug, query, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = match loader_override.as_deref() {
-                Some("any") => None,
-                _ => inst.and_then(|m| m.loader.clone()),
-            };
-            vec![Effect::SearchModrinth {
-                slug,
-                query,
-                mc,
-                loader,
-            }]
-        }
-
-        Action::ModBrowserPasteSearch(s) => {
-            // Bracketed-paste payload: append the full pasted string in one
-            // dispatch (08.1-04 / GAP-8-C). Mirrors ModBrowserTypeSearch
-            // including the search re-fire. Paste in browse mode also flips
-            // `is_searching` so the user lands in search mode with the
-            // pasted query already applied (no need to press `/` first).
-            let captured = match &mut state.active_view {
-                ActiveView::ModBrowser {
-                    slug,
-                    search,
-                    is_searching,
-                    mc_filter_override,
-                    loader_filter_override,
-                    ..
-                } => {
-                    *is_searching = true;
-                    search.push_str(&s);
-                    Some((
-                        slug.clone(),
-                        search.clone(),
-                        mc_filter_override.clone(),
-                        loader_filter_override.clone(),
-                    ))
-                }
-                _ => None,
-            };
-            let Some((slug, query, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = match loader_override.as_deref() {
-                Some("any") => None,
-                _ => inst.and_then(|m| m.loader.clone()),
-            };
-            vec![Effect::SearchModrinth {
-                slug,
-                query,
-                mc,
-                loader,
-            }]
         }
 
         Action::ModDetailLoaded { slug, detail } => {
-            if let ActiveView::ModBrowser {
-                slug: cur_slug,
-                selected_detail,
-                ..
-            } = &mut state.active_view
-            {
-                if *cur_slug == slug {
-                    *selected_detail = Some(detail);
+            if let ActiveView::ModBrowser(b) = &mut state.active_view {
+                if b.slug == slug {
+                    b.detail = Some(detail);
                 }
             }
             vec![]
@@ -3064,30 +2523,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             // Mirror Phase 6's LoaderVersionPickerCancel: re-open browser cleanly.
             // Issue OpenModBrowser semantics inline (without the Pitfall 8 guard,
             // since cancelling a version-pick means there's no install in flight).
-            let (mc, loader) = state
-                .instances
-                .iter()
-                .find(|m| m.slug == slug)
-                .map(|m| (Some(m.mc_version_id.clone()), m.loader.clone()))
-                .unwrap_or((None, None));
-            state.active_view = ActiveView::ModBrowser {
-                slug: slug.clone(),
-                search: String::new(),
-                is_searching: false,
-                mc_filter_override: None,
-                loader_filter_override: None,
-                results: Vec::new(),
-                selected: 0,
-                fetch_state: ModBrowserFetchState::Loading,
-                selected_detail: None,
-                scroll_offset: 0,
-            };
-            vec![Effect::SearchModrinth {
-                slug,
-                query: String::new(),
-                mc,
-                loader,
-            }]
+            vec![show_mod_browser(state, slug)]
         }
 
         Action::ModDepsResolved {
@@ -3228,30 +2664,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             // Transition active_view back to ModBrowser so the user can browse
             // more while the install runs in the background (UI-SPEC §11).
             // mc/loader from the instance.
-            let (mc, loader) = state
-                .instances
-                .iter()
-                .find(|m| m.slug == slug)
-                .map(|m| (Some(m.mc_version_id.clone()), m.loader.clone()))
-                .unwrap_or((None, None));
-            state.active_view = ActiveView::ModBrowser {
-                slug: slug.clone(),
-                search: String::new(),
-                is_searching: false,
-                mc_filter_override: None,
-                loader_filter_override: None,
-                results: Vec::new(),
-                selected: 0,
-                fetch_state: ModBrowserFetchState::Loading,
-                selected_detail: None,
-                scroll_offset: 0,
-            };
-            vec![Effect::SearchModrinth {
-                slug,
-                query: String::new(),
-                mc,
-                loader,
-            }]
+            vec![show_mod_browser(state, slug)]
         }
 
         Action::ModInstalled { slug, project_id } => {
@@ -3269,11 +2682,11 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             // Pitfall 10 (08-RESEARCH.md §Pitfall 10): if the user is still in
             // the ModBrowser for this instance, walk results and stamp
             // already_installed = true on every hit matching project_id.
-            if let ActiveView::ModBrowser {
+            if let ActiveView::ModBrowser(SearchBrowser {
                 slug: cur_slug,
                 results,
                 ..
-            } = &mut state.active_view
+            }) = &mut state.active_view
             {
                 if *cur_slug == slug {
                     for r in results.iter_mut() {
@@ -3296,7 +2709,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             state.running_mod_jobs.remove(&slug);
             // Compute return_to from current active_view (per UI-SPEC line 626).
             let return_to = match &state.active_view {
-                ActiveView::ModBrowser { .. } => ModInstallFailedReturnTo::ModBrowser,
+                ActiveView::ModBrowser(_) => ModInstallFailedReturnTo::ModBrowser,
                 _ => ModInstallFailedReturnTo::InstalledModsList,
             };
             state.active_view = ActiveView::ModInstallFailedModal {
@@ -3319,30 +2732,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             };
             match captured {
                 Some((slug, ModInstallFailedReturnTo::ModBrowser)) => {
-                    let (mc, loader) = state
-                        .instances
-                        .iter()
-                        .find(|m| m.slug == slug)
-                        .map(|m| (Some(m.mc_version_id.clone()), m.loader.clone()))
-                        .unwrap_or((None, None));
-                    state.active_view = ActiveView::ModBrowser {
-                        slug: slug.clone(),
-                        search: String::new(),
-                        is_searching: false,
-                        mc_filter_override: None,
-                        loader_filter_override: None,
-                        results: Vec::new(),
-                        selected: 0,
-                        fetch_state: ModBrowserFetchState::Loading,
-                        selected_detail: None,
-                        scroll_offset: 0,
-                    };
-                    vec![Effect::SearchModrinth {
-                        slug,
-                        query: String::new(),
-                        mc,
-                        loader,
-                    }]
+                    vec![show_mod_browser(state, slug)]
                 }
                 Some((slug, ModInstallFailedReturnTo::InstalledModsList)) => {
                     state.active_view = ActiveView::InstalledModsList {
@@ -3381,20 +2771,9 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             // FetchInstalledMods response after SearchLoaded still updates
             // visible flags.
             let installed = state.installed_mod_project_ids.get(&slug).cloned();
-            if let ActiveView::ModBrowser {
-                slug: cur_slug,
-                results,
-                ..
-            } = &mut state.active_view
-            {
-                if *cur_slug == slug {
-                    if let Some(set) = installed.as_ref() {
-                        for r in results.iter_mut() {
-                            if set.contains(&r.project_id) {
-                                r.already_installed = true;
-                            }
-                        }
-                    }
+            if let ActiveView::ModBrowser(b) = &mut state.active_view {
+                if b.slug == slug {
+                    stamp_installed(&mut b.results, installed.as_ref());
                 }
             }
             if let ActiveView::InstalledModsList {
@@ -3538,11 +2917,11 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             // Also clear the cached `already_installed` flag on any open
             // ModBrowser results for this instance (mirrors the optimistic
             // stamp performed by ModInstalled).
-            if let ActiveView::ModBrowser {
+            if let ActiveView::ModBrowser(SearchBrowser {
                 slug: cur_slug,
                 results,
                 ..
-            } = &mut state.active_view
+            }) = &mut state.active_view
             {
                 if *cur_slug == slug {
                     for r in results.iter_mut() {
@@ -3599,414 +2978,56 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             if state.running_mod_jobs.contains_key(&slug) {
                 return vec![];
             }
-            let (mc, loader) = state
-                .instances
-                .iter()
-                .find(|m| m.slug == slug)
-                .map(|m| {
-                    (
-                        Some(m.mc_version_id.clone()),
-                        crate::mods::curseforge::filter::curseforge_loader_type(m.loader.as_ref()),
-                    )
-                })
-                .unwrap_or((None, None));
-            state.active_view = ActiveView::CfBrowser {
-                slug: slug.clone(),
-                search_input: String::new(),
-                results: Vec::new(),
-                selected: 0,
-                fetch_state: ModBrowserFetchState::Loading,
-                mc_filter: None,
-                loader_filter: None,
-                selected_detail: None,
-            };
-            vec![Effect::SearchCurseForge {
-                slug,
-                query: String::new(),
-                mc,
-                loader,
-            }]
+            let b = SearchBrowser::new(slug);
+            let effect = cf_search_effect(&state.instances, &b);
+            state.active_view = ActiveView::CfBrowser(b);
+            vec![effect]
         }
 
-        Action::CfBrowserSearchStart {
-            slug,
-            query,
-            mc,
-            loader,
-        } => {
-            if let ActiveView::CfBrowser {
-                slug: cur_slug,
-                fetch_state,
-                ..
-            } = &mut state.active_view
-            {
-                if *cur_slug == slug {
-                    *fetch_state = ModBrowserFetchState::Loading;
-                }
-            }
-            vec![Effect::SearchCurseForge {
-                slug,
-                query,
-                mc,
-                loader,
-            }]
-        }
+        Action::CfBrowser(input) => update_cf_browser(state, input),
 
         Action::CfBrowserSearchLoaded { slug, hits } => {
             let icons_on = state.icon_rendering_enabled;
-            let mut effects = Vec::new();
-            if let ActiveView::CfBrowser {
-                slug: cur_slug,
-                results,
-                selected,
-                fetch_state,
-                ..
-            } = &mut state.active_view
-            {
-                if *cur_slug == slug {
-                    let new_len = hits.len();
-                    *results = hits;
-                    *fetch_state = ModBrowserFetchState::Ready;
-                    *selected = (*selected).min(new_len.saturating_sub(1));
-                    if icons_on {
-                        if let Some(hit) = results.get(*selected) {
-                            if let Some(url) = hit
-                                .logo
-                                .as_ref()
-                                .map(|l| l.url.clone())
-                                .filter(|s| !s.is_empty())
-                            {
-                                effects.push(Effect::FetchIcon {
-                                    source: crate::icons::IconSource::Curseforge,
-                                    project_id: hit.id.to_string(),
-                                    url,
-                                    purpose: crate::icons::IconFetchPurpose::Detail,
-                                });
-                            }
-                        }
-                    }
+            match &mut state.active_view {
+                ActiveView::CfBrowser(b) if b.slug == slug => {
+                    b.load_results(hits);
+                    b.selected_hit()
+                        .filter(|_| icons_on)
+                        .and_then(cf_detail_icon)
+                        .into_iter()
+                        .collect()
                 }
+                _ => vec![],
             }
-            effects
         }
 
         Action::CfBrowserSearchFailed { slug, error } => {
-            if let ActiveView::CfBrowser {
-                slug: cur_slug,
-                fetch_state,
-                ..
-            } = &mut state.active_view
-            {
-                if *cur_slug == slug {
-                    *fetch_state = ModBrowserFetchState::Error(error);
+            if let ActiveView::CfBrowser(b) = &mut state.active_view {
+                if b.slug == slug {
+                    b.fail(error);
                 }
             }
             vec![]
         }
 
-        Action::CfBrowserMoveSelection(delta) => {
-            let icons_on = state.icon_rendering_enabled;
-            let mut effects = Vec::new();
-            if let ActiveView::CfBrowser {
-                results, selected, ..
-            } = &mut state.active_view
-            {
-                let len = results.len();
-                if len > 0 {
-                    let new_idx = (*selected as i32 + delta).clamp(0, len as i32 - 1) as usize;
-                    *selected = new_idx;
-                    if icons_on {
-                        if let Some(hit) = results.get(new_idx) {
-                            if let Some(url) = hit
-                                .logo
-                                .as_ref()
-                                .map(|l| l.url.clone())
-                                .filter(|s| !s.is_empty())
-                            {
-                                effects.push(Effect::FetchIcon {
-                                    source: crate::icons::IconSource::Curseforge,
-                                    project_id: hit.id.to_string(),
-                                    url,
-                                    purpose: crate::icons::IconFetchPurpose::Detail,
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-            effects
-        }
-
-        Action::CfBrowserToggleMcFilter => {
-            // Cycle: None ↔ Some("any"). Re-emit search with the new filter.
-            let captured = match &mut state.active_view {
-                ActiveView::CfBrowser {
-                    slug,
-                    search_input,
-                    mc_filter,
-                    loader_filter,
-                    ..
-                } => {
-                    *mc_filter = match mc_filter.as_deref() {
-                        None => Some("any".to_string()),
-                        Some(_) => None,
-                    };
-                    Some((
-                        slug.clone(),
-                        search_input.clone(),
-                        mc_filter.clone(),
-                        *loader_filter,
-                    ))
-                }
-                _ => None,
-            };
-            let Some((slug, query, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = match loader_override {
-                None => inst.and_then(|m| {
-                    crate::mods::curseforge::filter::curseforge_loader_type(m.loader.as_ref())
-                }),
-                Some(v) => Some(v),
-            };
-            vec![Effect::SearchCurseForge {
-                slug,
-                query,
-                mc,
-                loader,
-            }]
-        }
-
-        Action::CfBrowserToggleLoaderFilter => {
-            // Cycle: None ↔ Some(<instance loader>). Re-emit search.
-            let captured = match &mut state.active_view {
-                ActiveView::CfBrowser {
-                    slug,
-                    search_input,
-                    mc_filter,
-                    loader_filter,
-                    ..
-                } => {
-                    // Look up the instance loader integer to use as the toggle target.
-                    let inst_loader =
-                        state
-                            .instances
-                            .iter()
-                            .find(|m| m.slug == *slug)
-                            .and_then(|m| {
-                                crate::mods::curseforge::filter::curseforge_loader_type(
-                                    m.loader.as_ref(),
-                                )
-                            });
-                    *loader_filter = match *loader_filter {
-                        None => inst_loader,
-                        Some(_) => None,
-                    };
-                    Some((
-                        slug.clone(),
-                        search_input.clone(),
-                        mc_filter.clone(),
-                        *loader_filter,
-                    ))
-                }
-                _ => None,
-            };
-            let Some((slug, query, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = loader_override;
-            vec![Effect::SearchCurseForge {
-                slug,
-                query,
-                mc,
-                loader,
-            }]
-        }
-
-        Action::CfBrowserOpenDetail { slug, mod_id } => {
-            // Action ping-pong half 1 (mirrors Phase 8 ModBrowserOpenVersions →
-            // FetchModDetail). Detail arrival triggers the chained ListCfFiles.
-            vec![Effect::FetchCfMod { slug, mod_id }]
-        }
-
         Action::CfBrowserDetailLoaded { slug, detail } => {
             // Action ping-pong half 2 (mirrors Phase 8 ModDetailLoaded → ModVersionsLoaded
-            // chain): cache the detail on CfBrowser.selected_detail AND emit
+            // chain): cache the detail on the CfBrowser detail AND emit
             // Effect::ListCfFiles to populate the file picker.
             let mod_id = detail.id;
-            // Capture mc/loader from the CfBrowser view BEFORE mutating it.
+            // Filters come from the open browser's chips.
             let (mc, loader) = match &state.active_view {
-                ActiveView::CfBrowser {
-                    mc_filter,
-                    loader_filter,
-                    ..
-                } => {
-                    let inst = state.instances.iter().find(|m| m.slug == slug);
-                    let mc = match mc_filter.as_deref() {
-                        Some("any") => None,
-                        _ => inst.map(|m| m.mc_version_id.clone()),
-                    };
-                    let loader = match *loader_filter {
-                        None => inst.and_then(|m| {
-                            crate::mods::curseforge::filter::curseforge_loader_type(
-                                m.loader.as_ref(),
-                            )
-                        }),
-                        Some(v) => Some(v),
-                    };
-                    (mc, loader)
-                }
+                ActiveView::CfBrowser(b) => cf_filters(&state.instances, b),
                 _ => (None, None),
             };
-            if let ActiveView::CfBrowser {
-                slug: cur_slug,
-                selected_detail,
-                ..
-            } = &mut state.active_view
-            {
-                if *cur_slug == slug {
-                    *selected_detail = Some(detail);
+            if let ActiveView::CfBrowser(b) = &mut state.active_view {
+                if b.slug == slug {
+                    b.detail = Some(detail);
                 }
             }
             vec![Effect::ListCfFiles {
                 slug,
                 mod_id,
-                mc,
-                loader,
-            }]
-        }
-
-        Action::CfBrowserTypeSearch(c) => {
-            let captured = match &mut state.active_view {
-                ActiveView::CfBrowser {
-                    slug,
-                    search_input,
-                    mc_filter,
-                    loader_filter,
-                    ..
-                } => {
-                    search_input.push(c);
-                    Some((
-                        slug.clone(),
-                        search_input.clone(),
-                        mc_filter.clone(),
-                        *loader_filter,
-                    ))
-                }
-                _ => None,
-            };
-            let Some((slug, query, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = match loader_override {
-                None => inst.and_then(|m| {
-                    crate::mods::curseforge::filter::curseforge_loader_type(m.loader.as_ref())
-                }),
-                Some(v) => Some(v),
-            };
-            vec![Effect::SearchCurseForge {
-                slug,
-                query,
-                mc,
-                loader,
-            }]
-        }
-
-        Action::CfBrowserPasteSearch(s) => {
-            // Bracketed-paste payload: append the full pasted string in one
-            // dispatch (08.1-04 / GAP-8-C). Mirrors CfBrowserTypeSearch
-            // including the search re-fire.
-            let captured = match &mut state.active_view {
-                ActiveView::CfBrowser {
-                    slug,
-                    search_input,
-                    mc_filter,
-                    loader_filter,
-                    ..
-                } => {
-                    search_input.push_str(&s);
-                    Some((
-                        slug.clone(),
-                        search_input.clone(),
-                        mc_filter.clone(),
-                        *loader_filter,
-                    ))
-                }
-                _ => None,
-            };
-            let Some((slug, query, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = match loader_override {
-                None => inst.and_then(|m| {
-                    crate::mods::curseforge::filter::curseforge_loader_type(m.loader.as_ref())
-                }),
-                Some(v) => Some(v),
-            };
-            vec![Effect::SearchCurseForge {
-                slug,
-                query,
-                mc,
-                loader,
-            }]
-        }
-
-        Action::CfBrowserBackspaceSearch => {
-            let captured = match &mut state.active_view {
-                ActiveView::CfBrowser {
-                    slug,
-                    search_input,
-                    mc_filter,
-                    loader_filter,
-                    ..
-                } => {
-                    search_input.pop();
-                    Some((
-                        slug.clone(),
-                        search_input.clone(),
-                        mc_filter.clone(),
-                        *loader_filter,
-                    ))
-                }
-                _ => None,
-            };
-            let Some((slug, query, mc_override, loader_override)) = captured else {
-                return vec![];
-            };
-            let inst = state.instances.iter().find(|m| m.slug == slug);
-            let mc = match mc_override.as_deref() {
-                Some("any") => None,
-                _ => inst.map(|m| m.mc_version_id.clone()),
-            };
-            let loader = match loader_override {
-                None => inst.and_then(|m| {
-                    crate::mods::curseforge::filter::curseforge_loader_type(m.loader.as_ref())
-                }),
-                Some(v) => Some(v),
-            };
-            vec![Effect::SearchCurseForge {
-                slug,
-                query,
                 mc,
                 loader,
             }]
@@ -4285,90 +3306,35 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
 
         // ── Phase 11 (11-04): Pack browser + installed list + drop-path ───────
         Action::OpenPackBrowser { slug, kind } => {
-            let mc = state
-                .instances
-                .iter()
-                .find(|m| m.slug == slug)
-                .map(|m| m.mc_version_id.clone());
-            state.active_view = ActiveView::PackBrowser {
-                slug: slug.clone(),
-                kind,
-                search: String::new(),
-                is_searching: false,
-                fetch_state: ModBrowserFetchState::Loading,
-                results: Vec::new(),
-                selected: 0,
-                scroll_offset: 0,
-            };
             vec![
-                Effect::SearchPacks {
-                    slug: slug.clone(),
-                    kind,
-                    query: String::new(),
-                    mc,
-                },
+                show_pack_browser(state, slug.clone(), kind),
                 Effect::FetchInstalledPacks { slug, kind },
             ]
         }
 
+        Action::PackBrowser(input) => update_pack_browser(state, input),
+
         Action::PackBrowserSearchLoaded { slug, kind, hits } => {
-            // Snapshot installed-set before mutably borrowing active_view.
             let installed = state
                 .installed_pack_project_ids
                 .get(&(slug.clone(), kind))
                 .cloned();
             let icons_on = state.icon_rendering_enabled;
-            let mut effects = Vec::new();
-            // Slug-AND-kind match guard (mirrors Phase 08.1-05 ModBrowserSearchLoaded).
-            if let ActiveView::PackBrowser {
-                slug: cur_slug,
-                kind: cur_kind,
-                results,
-                selected,
-                fetch_state,
-                scroll_offset,
-                ..
-            } = &mut state.active_view
-            {
-                if *cur_slug == slug && *cur_kind == kind {
-                    let new_len = hits.len();
-                    *results = hits;
-                    if let Some(set) = installed.as_ref() {
-                        for r in results.iter_mut() {
-                            if set.contains(&r.project_id) {
-                                r.already_installed = true;
-                            }
-                        }
-                    }
-                    *fetch_state = ModBrowserFetchState::Ready;
-                    *selected = (*selected).min(new_len.saturating_sub(1));
-                    *scroll_offset = 0; // Phase 14: reset on new search.
+            match &mut state.active_view {
+                ActiveView::PackBrowser {
+                    kind: k,
+                    browser: b,
+                } if b.slug == slug && *k == kind => {
+                    b.load_results(hits);
+                    stamp_installed(&mut b.results, installed.as_ref());
                     if icons_on {
-                        if let Some(hit) = results.get(*selected) {
-                            if let Some(url) = hit.icon_url.clone() {
-                                effects.push(Effect::FetchIcon {
-                                    source: crate::icons::IconSource::Modrinth,
-                                    project_id: hit.project_id.clone(),
-                                    url,
-                                    purpose: crate::icons::IconFetchPurpose::Detail,
-                                });
-                            }
-                        }
-                        // Phase 14: pre-fetch list-row icons for ALL hits.
-                        for hit in results.iter() {
-                            if let Some(url) = hit.icon_url.clone() {
-                                effects.push(Effect::FetchIcon {
-                                    source: crate::icons::IconSource::Modrinth,
-                                    project_id: hit.project_id.clone(),
-                                    url,
-                                    purpose: crate::icons::IconFetchPurpose::ListRow,
-                                });
-                            }
-                        }
+                        modrinth_result_icons(b)
+                    } else {
+                        vec![]
                     }
                 }
+                _ => vec![],
             }
-            effects
         }
 
         Action::PackBrowserSearchFailed {
@@ -4377,197 +3343,15 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             message,
         } => {
             if let ActiveView::PackBrowser {
-                slug: cur_slug,
-                kind: cur_kind,
-                fetch_state,
-                ..
+                kind: k,
+                browser: b,
             } = &mut state.active_view
             {
-                if *cur_slug == slug && *cur_kind == kind {
-                    *fetch_state = ModBrowserFetchState::Error(message);
+                if b.slug == slug && *k == kind {
+                    b.fail(message);
                 }
             }
             vec![]
-        }
-
-        Action::PackBrowserMove(delta) => {
-            let icons_on = state.icon_rendering_enabled;
-            let mut effects = Vec::new();
-            if let ActiveView::PackBrowser {
-                results,
-                selected,
-                scroll_offset,
-                ..
-            } = &mut state.active_view
-            {
-                let len = results.len();
-                if len > 0 {
-                    let new_idx =
-                        (*selected as isize + delta as isize).clamp(0, len as isize - 1) as usize;
-                    *selected = new_idx;
-                    const VISIBLE_ROWS_GUESS: usize = 8;
-                    *scroll_offset = crate::tui::views::mod_browser::next_scroll_offset(
-                        new_idx,
-                        *scroll_offset,
-                        VISIBLE_ROWS_GUESS,
-                        len,
-                    );
-                    if icons_on {
-                        if let Some(hit) = results.get(new_idx) {
-                            if let Some(url) = hit.icon_url.clone() {
-                                effects.push(Effect::FetchIcon {
-                                    source: crate::icons::IconSource::Modrinth,
-                                    project_id: hit.project_id.clone(),
-                                    url,
-                                    purpose: crate::icons::IconFetchPurpose::Detail,
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-            effects
-        }
-
-        Action::PackBrowserTypeSearch(c) => {
-            if let ActiveView::PackBrowser {
-                slug,
-                kind,
-                search,
-                fetch_state,
-                ..
-            } = &mut state.active_view
-            {
-                search.push(c);
-                *fetch_state = ModBrowserFetchState::Loading;
-                let slug2 = slug.clone();
-                let kind2 = *kind;
-                let query = search.clone();
-                let mc = state
-                    .instances
-                    .iter()
-                    .find(|m| m.slug == slug2)
-                    .map(|m| m.mc_version_id.clone());
-                return vec![Effect::SearchPacks {
-                    slug: slug2,
-                    kind: kind2,
-                    query,
-                    mc,
-                }];
-            }
-            vec![]
-        }
-
-        Action::PackBrowserBackspaceSearch => {
-            if let ActiveView::PackBrowser {
-                slug,
-                kind,
-                search,
-                fetch_state,
-                ..
-            } = &mut state.active_view
-            {
-                search.pop();
-                *fetch_state = ModBrowserFetchState::Loading;
-                let slug2 = slug.clone();
-                let kind2 = *kind;
-                let query = search.clone();
-                let mc = state
-                    .instances
-                    .iter()
-                    .find(|m| m.slug == slug2)
-                    .map(|m| m.mc_version_id.clone());
-                return vec![Effect::SearchPacks {
-                    slug: slug2,
-                    kind: kind2,
-                    query,
-                    mc,
-                }];
-            }
-            vec![]
-        }
-
-        Action::PackBrowserPasteSearch(s) => {
-            if let ActiveView::PackBrowser {
-                slug,
-                kind,
-                search,
-                is_searching,
-                fetch_state,
-                ..
-            } = &mut state.active_view
-            {
-                // Paste in browse mode auto-enters search mode (mirrors
-                // ModBrowserPasteSearch).
-                *is_searching = true;
-                search.push_str(&s);
-                *fetch_state = ModBrowserFetchState::Loading;
-                let slug2 = slug.clone();
-                let kind2 = *kind;
-                let query = search.clone();
-                let mc = state
-                    .instances
-                    .iter()
-                    .find(|m| m.slug == slug2)
-                    .map(|m| m.mc_version_id.clone());
-                return vec![Effect::SearchPacks {
-                    slug: slug2,
-                    kind: kind2,
-                    query,
-                    mc,
-                }];
-            }
-            vec![]
-        }
-
-        Action::PackBrowserClose => {
-            state.active_view = ActiveView::InstanceList { selected: 0 };
-            vec![]
-        }
-
-        Action::PackBrowserBeginSearch => {
-            if let ActiveView::PackBrowser { is_searching, .. } = &mut state.active_view {
-                *is_searching = true;
-            }
-            vec![]
-        }
-
-        Action::PackBrowserExitSearch => {
-            // Mirrors ModBrowserExitSearch: drop search-mode flag, clear
-            // buffer, re-emit search if the buffer had content.
-            let captured = match &mut state.active_view {
-                ActiveView::PackBrowser {
-                    slug,
-                    kind,
-                    search,
-                    is_searching,
-                    ..
-                } => {
-                    *is_searching = false;
-                    let had_query = !search.is_empty();
-                    search.clear();
-                    if had_query {
-                        Some((slug.clone(), *kind))
-                    } else {
-                        None
-                    }
-                }
-                _ => None,
-            };
-            let Some((slug, kind)) = captured else {
-                return vec![];
-            };
-            let mc = state
-                .instances
-                .iter()
-                .find(|m| m.slug == slug)
-                .map(|m| m.mc_version_id.clone());
-            vec![Effect::SearchPacks {
-                slug,
-                kind,
-                query: String::new(),
-                mc,
-            }]
         }
 
         Action::PackDropPathOpen { slug, kind } => {
@@ -4623,14 +3407,8 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             if let Some((slug, kind, path)) = captured {
                 // Transition back to browser while install runs (responsive UX).
                 state.active_view = ActiveView::PackBrowser {
-                    slug: slug.clone(),
                     kind,
-                    search: String::new(),
-                    is_searching: false,
-                    fetch_state: ModBrowserFetchState::Loading,
-                    results: Vec::new(),
-                    selected: 0,
-                    scroll_offset: 0,
+                    browser: SearchBrowser::new(slug.clone()),
                 };
                 vec![Effect::DropInstallPack { slug, kind, path }]
             } else {
@@ -4648,27 +3426,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                 _ => None,
             };
             let (slug, kind) = captured.unwrap_or_else(|| (String::new(), PackKind::Resource));
-            let mc = state
-                .instances
-                .iter()
-                .find(|m| m.slug == slug)
-                .map(|m| m.mc_version_id.clone());
-            state.active_view = ActiveView::PackBrowser {
-                slug: slug.clone(),
-                kind,
-                search: String::new(),
-                is_searching: false,
-                fetch_state: ModBrowserFetchState::Loading,
-                results: Vec::new(),
-                selected: 0,
-                scroll_offset: 0,
-            };
-            vec![Effect::SearchPacks {
-                slug,
-                kind,
-                query: String::new(),
-                mc,
-            }]
+            vec![show_pack_browser(state, slug, kind)]
         }
 
         Action::InstalledPacksLoaded { slug, kind, packs } => {
@@ -4687,20 +3445,12 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                 .get(&(slug.clone(), kind))
                 .cloned();
             if let ActiveView::PackBrowser {
-                slug: cur_slug,
-                kind: cur_kind,
-                results,
-                ..
+                kind: k,
+                browser: b,
             } = &mut state.active_view
             {
-                if *cur_slug == slug && *cur_kind == kind {
-                    if let Some(set) = installed.as_ref() {
-                        for r in results.iter_mut() {
-                            if set.contains(&r.project_id) {
-                                r.already_installed = true;
-                            }
-                        }
-                    }
+                if b.slug == slug && *k == kind {
+                    stamp_installed(&mut b.results, installed.as_ref());
                 }
             }
             if let ActiveView::InstalledPacksList {
@@ -4944,27 +3694,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             };
             match captured {
                 Some((slug, kind, PackInstallFailedReturnTo::PackBrowser)) => {
-                    let mc = state
-                        .instances
-                        .iter()
-                        .find(|m| m.slug == slug)
-                        .map(|m| m.mc_version_id.clone());
-                    state.active_view = ActiveView::PackBrowser {
-                        slug: slug.clone(),
-                        kind,
-                        search: String::new(),
-                        is_searching: false,
-                        fetch_state: ModBrowserFetchState::Loading,
-                        results: Vec::new(),
-                        selected: 0,
-                        scroll_offset: 0,
-                    };
-                    vec![Effect::SearchPacks {
-                        slug,
-                        kind,
-                        query: String::new(),
-                        mc,
-                    }]
+                    vec![show_pack_browser(state, slug, kind)]
                 }
                 Some((slug, kind, PackInstallFailedReturnTo::InstalledPacksList)) => {
                     state.active_view = ActiveView::InstalledPacksList {
@@ -5009,9 +3739,13 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                 set.remove(&mod_id);
             }
             if let ActiveView::PackBrowser {
-                slug: cur_slug,
                 kind: cur_kind,
-                results,
+                browser:
+                    SearchBrowser {
+                        slug: cur_slug,
+                        results,
+                        ..
+                    },
                 ..
             } = &mut state.active_view
             {
@@ -5064,39 +3798,6 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
 
-        Action::InstallPackFromBrowser { slug, kind } => {
-            // GAP-11-A wiring: read the selected hit from the active PackBrowser
-            // view, then dispatch the auto-pick install chain via
-            // `Effect::FetchPackVersions`. The chain unfolds in run.rs:
-            //   list_versions → pick first is_latest_stable → get_version →
-            //   `Action::AutoStartPackInstall` → `Effect::InstallPackFromModrinth`.
-            let picked = if let ActiveView::PackBrowser {
-                results, selected, ..
-            } = &state.active_view
-            {
-                results.get(*selected).cloned()
-            } else {
-                None
-            };
-            let mc = state
-                .instances
-                .iter()
-                .find(|m| m.slug == slug)
-                .map(|m| m.mc_version_id.clone());
-            if let Some(hit) = picked {
-                vec![Effect::FetchPackVersions {
-                    slug,
-                    kind,
-                    project_id: hit.project_id,
-                    project_slug: hit.slug,
-                    project_title: hit.title,
-                    mc,
-                }]
-            } else {
-                vec![]
-            }
-        }
-
         Action::AutoStartPackInstall {
             slug,
             kind,
@@ -5140,6 +3841,266 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                     error: message,
                 },
             )
+        }
+    }
+}
+
+// ── Search browsers: catalogue adapters for `crate::tui::browser` ──────────
+// The shared module owns modes, query, selection, scroll and chips; these
+// functions decide what each catalogue searches for, which icons to fetch
+// and what Enter / Esc do.
+
+fn find_instance<'a>(
+    instances: &'a [InstanceManifest],
+    slug: &str,
+) -> Option<&'a InstanceManifest> {
+    instances.iter().find(|m| m.slug == slug)
+}
+
+fn modrinth_icon(
+    hit: &ModrinthSearchHit,
+    purpose: crate::icons::IconFetchPurpose,
+) -> Option<Effect> {
+    hit.icon_url.clone().map(|url| Effect::FetchIcon {
+        source: crate::icons::IconSource::Modrinth,
+        project_id: hit.project_id.clone(),
+        url,
+        purpose,
+    })
+}
+
+/// Icons for a fresh Modrinth result set: the detail icon for the
+/// highlighted hit, then a list-row icon for every hit.
+fn modrinth_result_icons<D>(b: &SearchBrowser<ModrinthSearchHit, D>) -> Vec<Effect> {
+    use crate::icons::IconFetchPurpose;
+    b.selected_hit()
+        .and_then(|hit| modrinth_icon(hit, IconFetchPurpose::Detail))
+        .into_iter()
+        .chain(
+            b.results
+                .iter()
+                .filter_map(|hit| modrinth_icon(hit, IconFetchPurpose::ListRow)),
+        )
+        .collect()
+}
+
+fn stamp_installed(results: &mut [ModrinthSearchHit], installed: Option<&HashSet<String>>) {
+    if let Some(set) = installed {
+        for r in results.iter_mut() {
+            if set.contains(&r.project_id) {
+                r.already_installed = true;
+            }
+        }
+    }
+}
+
+/// Modrinth search for the mod browser's query and chips.
+fn mod_search_effect(instances: &[InstanceManifest], b: &ModSearchBrowser) -> Effect {
+    let inst = find_instance(instances, &b.slug);
+    Effect::SearchModrinth {
+        slug: b.slug.clone(),
+        query: b.search.clone(),
+        mc: inst
+            .filter(|_| !b.filters.mc_any)
+            .map(|m| m.mc_version_id.clone()),
+        loader: inst
+            .filter(|_| !b.filters.loader_any)
+            .and_then(|m| m.loader.clone()),
+    }
+}
+
+/// Show a fresh mod browser for `slug` and return its first search.
+fn show_mod_browser(state: &mut AppState, slug: String) -> Effect {
+    let b = SearchBrowser::new(slug);
+    let effect = mod_search_effect(&state.instances, &b);
+    state.active_view = ActiveView::ModBrowser(b);
+    effect
+}
+
+fn update_mod_browser(state: &mut AppState, input: BrowserInput) -> Vec<Effect> {
+    let icons_on = state.icon_rendering_enabled;
+    let ActiveView::ModBrowser(b) = &mut state.active_view else {
+        return vec![];
+    };
+    match b.apply(input) {
+        BrowserOutcome::Nothing => vec![],
+        BrowserOutcome::Search => vec![mod_search_effect(&state.instances, b)],
+        BrowserOutcome::SelectionChanged => b
+            .selected_hit()
+            .filter(|_| icons_on)
+            .and_then(|hit| modrinth_icon(hit, crate::icons::IconFetchPurpose::Detail))
+            .into_iter()
+            .collect(),
+        BrowserOutcome::Activate => {
+            // Enter opens the version picker; the version list follows the
+            // instance's MC + loader, not the chips.
+            let Some(hit) = b.selected_hit() else {
+                return vec![];
+            };
+            let slug = b.slug.clone();
+            let project_id = hit.project_id.clone();
+            let project_title = hit.title.clone();
+            let inst = find_instance(&state.instances, &slug);
+            let mc = inst.map(|m| m.mc_version_id.clone());
+            let loader = inst.and_then(|m| m.loader.clone());
+            state.active_view = ActiveView::ModVersionPickerModal {
+                slug: slug.clone(),
+                project_id: project_id.clone(),
+                project_title: project_title.clone(),
+                versions: Vec::new(),
+                selected: 0,
+            };
+            vec![Effect::ListModVersions {
+                slug,
+                project_id,
+                project_title,
+                mc,
+                loader,
+            }]
+        }
+        BrowserOutcome::Close => {
+            state.active_view = ActiveView::default();
+            vec![]
+        }
+    }
+}
+
+/// CurseForge (mc, modLoaderType) filters for the browser's chips. The
+/// loader chip only changes its label: searches and file lists keep the
+/// instance loader either way, as the browser always has.
+fn cf_filters(
+    instances: &[InstanceManifest],
+    b: &CfSearchBrowser,
+) -> (Option<String>, Option<i32>) {
+    let inst = find_instance(instances, &b.slug);
+    let mc = inst
+        .filter(|_| !b.filters.mc_any)
+        .map(|m| m.mc_version_id.clone());
+    let loader = inst
+        .and_then(|m| crate::mods::curseforge::filter::curseforge_loader_type(m.loader.as_ref()));
+    (mc, loader)
+}
+
+fn cf_search_effect(instances: &[InstanceManifest], b: &CfSearchBrowser) -> Effect {
+    let (mc, loader) = cf_filters(instances, b);
+    Effect::SearchCurseForge {
+        slug: b.slug.clone(),
+        query: b.search.clone(),
+        mc,
+        loader,
+    }
+}
+
+fn cf_detail_icon(hit: &crate::mods::curseforge::types::CurseForgeSearchHit) -> Option<Effect> {
+    let url = hit
+        .logo
+        .as_ref()
+        .map(|l| l.url.clone())
+        .filter(|s| !s.is_empty())?;
+    Some(Effect::FetchIcon {
+        source: crate::icons::IconSource::Curseforge,
+        project_id: hit.id.to_string(),
+        url,
+        purpose: crate::icons::IconFetchPurpose::Detail,
+    })
+}
+
+fn update_cf_browser(state: &mut AppState, input: BrowserInput) -> Vec<Effect> {
+    let icons_on = state.icon_rendering_enabled;
+    let ActiveView::CfBrowser(b) = &mut state.active_view else {
+        return vec![];
+    };
+    match b.apply(input) {
+        BrowserOutcome::Nothing => vec![],
+        BrowserOutcome::Search => vec![cf_search_effect(&state.instances, b)],
+        BrowserOutcome::SelectionChanged => b
+            .selected_hit()
+            .filter(|_| icons_on)
+            .and_then(cf_detail_icon)
+            .into_iter()
+            .collect(),
+        // Action ping-pong half 1: the detail arrival (CfBrowserDetailLoaded)
+        // chains to ListCfFiles.
+        BrowserOutcome::Activate => b
+            .selected_hit()
+            .map(|hit| Effect::FetchCfMod {
+                slug: b.slug.clone(),
+                mod_id: hit.id,
+            })
+            .into_iter()
+            .collect(),
+        BrowserOutcome::Close => {
+            state.active_view = ActiveView::default();
+            vec![]
+        }
+    }
+}
+
+fn pack_search_effect(
+    instances: &[InstanceManifest],
+    kind: PackKind,
+    b: &SearchBrowser<ModrinthSearchHit>,
+) -> Effect {
+    Effect::SearchPacks {
+        slug: b.slug.clone(),
+        kind,
+        query: b.search.clone(),
+        mc: find_instance(instances, &b.slug).map(|m| m.mc_version_id.clone()),
+    }
+}
+
+/// Show a fresh pack browser for `(slug, kind)` and return its first search.
+fn show_pack_browser(state: &mut AppState, slug: String, kind: PackKind) -> Effect {
+    let browser = SearchBrowser::new(slug);
+    let effect = pack_search_effect(&state.instances, kind, &browser);
+    state.active_view = ActiveView::PackBrowser { kind, browser };
+    effect
+}
+
+fn update_pack_browser(state: &mut AppState, input: BrowserInput) -> Vec<Effect> {
+    // Packs have no filter chips.
+    if matches!(
+        input,
+        BrowserInput::ToggleMcFilter | BrowserInput::ToggleLoaderFilter
+    ) {
+        return vec![];
+    }
+    let icons_on = state.icon_rendering_enabled;
+    let ActiveView::PackBrowser { kind, browser: b } = &mut state.active_view else {
+        return vec![];
+    };
+    let kind = *kind;
+    match b.apply(input) {
+        BrowserOutcome::Nothing => vec![],
+        BrowserOutcome::Search => {
+            b.fetch_state = ModBrowserFetchState::Loading;
+            vec![pack_search_effect(&state.instances, kind, b)]
+        }
+        BrowserOutcome::SelectionChanged => b
+            .selected_hit()
+            .filter(|_| icons_on)
+            .and_then(|hit| modrinth_icon(hit, crate::icons::IconFetchPurpose::Detail))
+            .into_iter()
+            .collect(),
+        BrowserOutcome::Activate => {
+            // Auto-pick install chain, unfolded in run.rs:
+            //   list_versions → pick first is_latest_stable → get_version →
+            //   `Action::AutoStartPackInstall` → `Effect::InstallPackFromModrinth`.
+            let Some(hit) = b.selected_hit() else {
+                return vec![];
+            };
+            vec![Effect::FetchPackVersions {
+                slug: b.slug.clone(),
+                kind,
+                project_id: hit.project_id.clone(),
+                project_slug: hit.slug.clone(),
+                project_title: hit.title.clone(),
+                mc: find_instance(&state.instances, &b.slug).map(|m| m.mc_version_id.clone()),
+            }]
+        }
+        BrowserOutcome::Close => {
+            state.active_view = ActiveView::InstanceList { selected: 0 };
+            vec![]
         }
     }
 }
@@ -5841,18 +4802,10 @@ mod tests {
     fn mod_browser_search_failed_sets_error_fetch_state() {
         use crate::mods::types::{ModBrowserFetchState, ModrinthSearchHit};
         let mut state = AppState {
-            active_view: ActiveView::ModBrowser {
-                slug: "myinst".into(),
-                search: String::new(),
-                is_searching: false,
-                mc_filter_override: None,
-                loader_filter_override: None,
+            active_view: ActiveView::ModBrowser(SearchBrowser {
                 results: Vec::<ModrinthSearchHit>::new(),
-                selected: 0,
-                fetch_state: ModBrowserFetchState::Loading,
-                selected_detail: None,
-                scroll_offset: 0,
-            },
+                ..SearchBrowser::new("myinst")
+            }),
             ..AppState::default()
         };
         let effects = update(
@@ -5864,7 +4817,7 @@ mod tests {
         );
         assert!(effects.is_empty());
         match &state.active_view {
-            ActiveView::ModBrowser { fetch_state, .. } => match fetch_state {
+            ActiveView::ModBrowser(SearchBrowser { fetch_state, .. }) => match fetch_state {
                 ModBrowserFetchState::Error(m) => assert_eq!(m, "connection refused"),
                 other => panic!("expected Error, got {other:?}"),
             },
@@ -5876,18 +4829,10 @@ mod tests {
     fn mod_browser_search_failed_for_other_slug_is_noop() {
         use crate::mods::types::{ModBrowserFetchState, ModrinthSearchHit};
         let mut state = AppState {
-            active_view: ActiveView::ModBrowser {
-                slug: "myinst".into(),
-                search: String::new(),
-                is_searching: false,
-                mc_filter_override: None,
-                loader_filter_override: None,
+            active_view: ActiveView::ModBrowser(SearchBrowser {
                 results: Vec::<ModrinthSearchHit>::new(),
-                selected: 0,
-                fetch_state: ModBrowserFetchState::Loading,
-                selected_detail: None,
-                scroll_offset: 0,
-            },
+                ..SearchBrowser::new("myinst")
+            }),
             ..AppState::default()
         };
         let _ = update(
@@ -5899,7 +4844,7 @@ mod tests {
         );
         // Slug mismatch: fetch_state stays Loading.
         match &state.active_view {
-            ActiveView::ModBrowser { fetch_state, .. } => {
+            ActiveView::ModBrowser(SearchBrowser { fetch_state, .. }) => {
                 assert!(matches!(fetch_state, ModBrowserFetchState::Loading));
             }
             other => panic!("expected ModBrowser view, got {other:?}"),
@@ -5910,7 +4855,7 @@ mod tests {
     // GAP-11-A (11-06): Pack browser Enter-key install wiring.
     //
     // The install dispatch chain has 3 hops:
-    //   1. Action::InstallPackFromBrowser   → Effect::FetchPackVersions
+    //   1. Action::PackBrowser(Activate) → Effect::FetchPackVersions
     //   2. (run.rs task: list_versions → pick latest stable → get_version)
     //      then Action::AutoStartPackInstall → Effect::InstallPackFromModrinth
     //   3. on failure, Action::PackVersionsFailed → tail-routes through
@@ -5930,22 +4875,22 @@ mod tests {
         AppState {
             instances: vec![manifest],
             active_view: ActiveView::PackBrowser {
-                slug: slug.into(),
                 kind,
-                search: "faithful".into(),
-                is_searching: true,
-                fetch_state: ModBrowserFetchState::Ready,
-                results: vec![ModrinthSearchHit {
-                    project_id: "w0TnApzs".into(),
-                    slug: "faithful-32x".into(),
-                    title: "Faithful 32x".into(),
-                    description: "fixture".into(),
-                    downloads: 0,
-                    already_installed: false,
-                    icon_url: None,
-                }],
-                selected: 0,
-                scroll_offset: 0,
+                browser: SearchBrowser {
+                    search: "faithful".into(),
+                    is_searching: true,
+                    fetch_state: ModBrowserFetchState::Ready,
+                    results: vec![ModrinthSearchHit {
+                        project_id: "w0TnApzs".into(),
+                        slug: "faithful-32x".into(),
+                        title: "Faithful 32x".into(),
+                        description: "fixture".into(),
+                        downloads: 0,
+                        already_installed: false,
+                        icon_url: None,
+                    }],
+                    ..SearchBrowser::new(slug)
+                },
             },
             ..AppState::default()
         }
@@ -5954,13 +4899,7 @@ mod tests {
     #[test]
     fn test_install_pack_from_browser_resource_dispatches_fetch_versions() {
         let mut state = pack_browser_state_with_one_hit("test-inst", "1.20.4", PackKind::Resource);
-        let effects = update(
-            &mut state,
-            Action::InstallPackFromBrowser {
-                slug: "test-inst".into(),
-                kind: PackKind::Resource,
-            },
-        );
+        let effects = update(&mut state, Action::PackBrowser(BrowserInput::Activate));
         assert_eq!(effects.len(), 1);
         match &effects[0] {
             Effect::FetchPackVersions {
@@ -5986,13 +4925,7 @@ mod tests {
     fn test_install_pack_from_browser_shader_dispatches_fetch_versions() {
         // Symmetric path for SPAK-02.
         let mut state = pack_browser_state_with_one_hit("test-inst", "1.20.4", PackKind::Shader);
-        let effects = update(
-            &mut state,
-            Action::InstallPackFromBrowser {
-                slug: "test-inst".into(),
-                kind: PackKind::Shader,
-            },
-        );
+        let effects = update(&mut state, Action::PackBrowser(BrowserInput::Activate));
         assert_eq!(effects.len(), 1);
         assert!(matches!(
             effects[0],
@@ -6008,24 +4941,16 @@ mod tests {
         use crate::mods::types::{ModBrowserFetchState, ModrinthSearchHit};
         let mut state = AppState {
             active_view: ActiveView::PackBrowser {
-                slug: "test-inst".into(),
                 kind: PackKind::Resource,
-                search: String::new(),
-                is_searching: false,
-                fetch_state: ModBrowserFetchState::Ready,
-                results: Vec::<ModrinthSearchHit>::new(),
-                selected: 0,
-                scroll_offset: 0,
+                browser: SearchBrowser {
+                    fetch_state: ModBrowserFetchState::Ready,
+                    results: Vec::<ModrinthSearchHit>::new(),
+                    ..SearchBrowser::new("test-inst")
+                },
             },
             ..AppState::default()
         };
-        let effects = update(
-            &mut state,
-            Action::InstallPackFromBrowser {
-                slug: "test-inst".into(),
-                kind: PackKind::Resource,
-            },
-        );
+        let effects = update(&mut state, Action::PackBrowser(BrowserInput::Activate));
         assert!(effects.is_empty(), "no selected hit -> no effect");
     }
 

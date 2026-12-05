@@ -1,6 +1,7 @@
 //! Terminal-UI layer: ratatui init/restore, Elm-style app state, event loop.
 
 pub mod app;
+pub mod browser;
 pub mod run;
 pub mod terminal;
 pub mod theme;

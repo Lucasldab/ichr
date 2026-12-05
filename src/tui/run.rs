@@ -320,9 +320,7 @@ fn map_event(ev: CtEvent, state: &AppState) -> Option<Action> {
             super::views::loader_switch_confirm::map_loader_switch_confirm_event(ev)
         }
         // Phase 8 (08-08): Modrinth view event mappers.
-        ActiveView::ModBrowser { .. } => {
-            super::views::mod_browser::map_mod_browser_event(ev, state)
-        }
+        ActiveView::ModBrowser(_) => super::views::mod_browser::map_mod_browser_event(ev, state),
         ActiveView::ModVersionPickerModal { .. } => {
             super::views::mod_version_picker_modal::map_mod_version_picker_event(ev)
         }
@@ -339,7 +337,7 @@ fn map_event(ev: CtEvent, state: &AppState) -> Option<Action> {
             super::views::mod_install_failed_modal::map_mod_install_failed_event(ev)
         }
         // Phase 9 (09-07): CurseForge view event mappers.
-        ActiveView::CfBrowser { .. } => super::views::cf_browser::map_cf_browser_event(ev, state),
+        ActiveView::CfBrowser(_) => super::views::cf_browser::map_cf_browser_event(ev, state),
         // Phase 10 (10-06): Modpack import view event mappers.
         ActiveView::ModpackImportPathInput { .. } => {
             super::views::modpack_import_path_modal::map_modpack_import_path_event(ev)
@@ -1717,7 +1715,7 @@ async fn execute_effects(
             // InstallCfMod). Mirrors Phase 8's separate-fetch-then-list pattern
             // (FetchModDetail + ListModVersions). Do NOT collapse into a
             // combined `OpenCfFilePicker` effect -- the design relies on the
-            // Action ping-pong: CfBrowserOpenDetail → FetchCfMod →
+            // Action ping-pong: CfBrowser(Activate) → FetchCfMod →
             // CfBrowserDetailLoaded → ListCfFiles → CfFilePickerLoaded.
             //
             // Install progress (`Effect::InstallCfMod`) flows through the

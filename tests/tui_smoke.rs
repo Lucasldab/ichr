@@ -4,6 +4,7 @@
 
 use ichr::mojang::types::VersionEntry;
 use ichr::tasks::{JobId, TaskEvent};
+use ichr::tui::browser::{BrowserInput, SearchBrowser};
 use ichr::tui::{update, Action, ActiveView, AppState, CreateStep, Effect, VersionFilter};
 
 // ---- Phase 1 tests (preserved) ---------------------------------------------
@@ -1343,7 +1344,7 @@ fn installed_row(mod_id: &str, name: &str, enabled: bool) -> InstalledModRow {
 fn test_open_mod_browser_emits_search_effect_and_sets_active_view() {
     let mut state = make_state_with_one_instance("foo", "1.20.4");
     let effects = update(&mut state, Action::OpenModBrowser { slug: "foo".into() });
-    assert!(matches!(state.active_view, ActiveView::ModBrowser { .. }));
+    assert!(matches!(state.active_view, ActiveView::ModBrowser(_)));
     // Two effects fire: the Modrinth search itself, plus a
     // FetchInstalledMods that warms the installed-set cache so
     // SearchLoaded can stamp `already_installed` immune to the
@@ -1388,18 +1389,7 @@ fn test_open_mod_browser_blocked_when_install_in_flight() {
 #[test]
 fn test_mod_browser_search_loaded_replaces_results() {
     let mut state = make_state_with_one_instance("foo", "1.20.4");
-    state.active_view = ActiveView::ModBrowser {
-        slug: "foo".into(),
-        search: String::new(),
-        is_searching: false,
-        mc_filter_override: None,
-        loader_filter_override: None,
-        results: Vec::new(),
-        selected: 0,
-        fetch_state: ModBrowserFetchState::Loading,
-        selected_detail: None,
-        scroll_offset: 0,
-    };
+    state.active_view = ActiveView::ModBrowser(SearchBrowser::new("foo"));
     let _ = update(
         &mut state,
         Action::ModBrowserSearchLoaded {
@@ -1407,11 +1397,11 @@ fn test_mod_browser_search_loaded_replaces_results() {
             hits: vec![hit("P1", "sodium"), hit("P2", "iris")],
         },
     );
-    if let ActiveView::ModBrowser {
+    if let ActiveView::ModBrowser(SearchBrowser {
         results,
         fetch_state,
         ..
-    } = &state.active_view
+    }) = &state.active_view
     {
         assert_eq!(results.len(), 2);
         assert_eq!(*fetch_state, ModBrowserFetchState::Ready);
@@ -1423,32 +1413,25 @@ fn test_mod_browser_search_loaded_replaces_results() {
 #[test]
 fn test_mod_browser_move_clamps_to_results_len() {
     let mut state = make_state_with_one_instance("foo", "1.20.4");
-    state.active_view = ActiveView::ModBrowser {
-        slug: "foo".into(),
-        search: String::new(),
-        is_searching: false,
-        mc_filter_override: None,
-        loader_filter_override: None,
+    state.active_view = ActiveView::ModBrowser(SearchBrowser {
         results: vec![hit("P1", "sodium"), hit("P2", "iris")],
-        selected: 0,
         fetch_state: ModBrowserFetchState::Ready,
-        selected_detail: None,
-        scroll_offset: 0,
-    };
+        ..SearchBrowser::new("foo")
+    });
     // Move down 5 -- should saturate at 1 (len-1).
     for _ in 0..5 {
-        let _ = update(&mut state, Action::ModBrowserMove(1));
+        let _ = update(&mut state, Action::ModBrowser(BrowserInput::Move(1)));
     }
-    if let ActiveView::ModBrowser { selected, .. } = &state.active_view {
+    if let ActiveView::ModBrowser(SearchBrowser { selected, .. }) = &state.active_view {
         assert_eq!(*selected, 1, "saturating add should clamp at len-1");
     } else {
         panic!()
     }
     // Move up 5 -- should saturate at 0.
     for _ in 0..5 {
-        let _ = update(&mut state, Action::ModBrowserMove(-1));
+        let _ = update(&mut state, Action::ModBrowser(BrowserInput::Move(-1)));
     }
-    if let ActiveView::ModBrowser { selected, .. } = &state.active_view {
+    if let ActiveView::ModBrowser(SearchBrowser { selected, .. }) = &state.active_view {
         assert_eq!(*selected, 0, "saturating sub should clamp at 0");
     } else {
         panic!()
@@ -1504,7 +1487,7 @@ fn test_mod_version_picker_cancel_returns_to_mod_browser() {
         selected: 0,
     };
     let _ = update(&mut state, Action::ModVersionPickerCancel);
-    assert!(matches!(state.active_view, ActiveView::ModBrowser { .. }));
+    assert!(matches!(state.active_view, ActiveView::ModBrowser(_)));
 }
 
 #[test]
@@ -1572,18 +1555,11 @@ fn test_dep_confirm_y_blocked_when_has_conflict() {
 fn test_mod_installed_stamps_already_installed_in_browser_results() {
     // Pitfall 10 -- T-08-07-02.
     let mut state = make_state_with_one_instance("foo", "1.20.4");
-    state.active_view = ActiveView::ModBrowser {
-        slug: "foo".into(),
-        search: String::new(),
-        is_searching: false,
-        mc_filter_override: None,
-        loader_filter_override: None,
+    state.active_view = ActiveView::ModBrowser(SearchBrowser {
         results: vec![hit("P1", "sodium"), hit("P2", "iris")],
-        selected: 0,
         fetch_state: ModBrowserFetchState::Ready,
-        selected_detail: None,
-        scroll_offset: 0,
-    };
+        ..SearchBrowser::new("foo")
+    });
     let _ = update(
         &mut state,
         Action::ModInstalled {
@@ -1591,7 +1567,7 @@ fn test_mod_installed_stamps_already_installed_in_browser_results() {
             project_id: "P1".into(),
         },
     );
-    if let ActiveView::ModBrowser { results, .. } = &state.active_view {
+    if let ActiveView::ModBrowser(SearchBrowser { results, .. }) = &state.active_view {
         assert!(
             results[0].already_installed,
             "Pitfall 10 -- already_installed must be stamped"
@@ -1608,18 +1584,10 @@ fn test_mod_installed_stamps_already_installed_in_browser_results() {
 #[test]
 fn test_install_failed_routes_to_failed_modal_with_return_to() {
     let mut state = make_state_with_one_instance("foo", "1.20.4");
-    state.active_view = ActiveView::ModBrowser {
-        slug: "foo".into(),
-        search: String::new(),
-        is_searching: false,
-        mc_filter_override: None,
-        loader_filter_override: None,
-        results: vec![],
-        selected: 0,
+    state.active_view = ActiveView::ModBrowser(SearchBrowser {
         fetch_state: ModBrowserFetchState::Ready,
-        selected_detail: None,
-        scroll_offset: 0,
-    };
+        ..SearchBrowser::new("foo")
+    });
     state
         .running_mod_jobs
         .insert("foo".into(), CancellationToken::new());
@@ -1724,43 +1692,29 @@ fn test_toggle_mod_enabled_emits_correct_effect() {
 fn test_toggle_mc_filter_cycles_state_and_re_emits_search() {
     // Per /gsd-check-plans Issue 9 -- MOD-01 filter coverage.
     let mut state = make_state_with_one_instance("foo", "1.20.4");
-    state.active_view = ActiveView::ModBrowser {
-        slug: "foo".into(),
-        search: String::new(),
-        is_searching: false,
-        mc_filter_override: None,
-        loader_filter_override: None,
-        results: vec![],
-        selected: 0,
+    state.active_view = ActiveView::ModBrowser(SearchBrowser {
         fetch_state: ModBrowserFetchState::Ready,
-        selected_detail: None,
-        scroll_offset: 0,
-    };
+        ..SearchBrowser::new("foo")
+    });
     // First toggle: None -> Some("any"). Effect must use mc=None (any filter).
-    let effects = update(&mut state, Action::ToggleModMcFilter);
-    if let ActiveView::ModBrowser {
-        mc_filter_override, ..
-    } = &state.active_view
-    {
-        assert_eq!(mc_filter_override.as_deref(), Some("any"));
+    let effects = update(&mut state, Action::ModBrowser(BrowserInput::ToggleMcFilter));
+    if let ActiveView::ModBrowser(b) = &state.active_view {
+        assert!(b.filters.mc_any);
     } else {
         panic!()
     }
     match effects.as_slice() {
         [Effect::SearchModrinth { mc, .. }] => assert!(
             mc.is_none(),
-            "mc_filter_override='any' must produce mc=None in the effect"
+            "the MC chip set to any must produce mc=None in the effect"
         ),
         other => panic!("expected SearchModrinth; got {other:?}"),
     }
     // Second toggle: Some("any") -> None. Effect must use mc=Some("1.20.4")
     // (instance default restored).
-    let effects = update(&mut state, Action::ToggleModMcFilter);
-    if let ActiveView::ModBrowser {
-        mc_filter_override, ..
-    } = &state.active_view
-    {
-        assert!(mc_filter_override.is_none(), "second toggle restores None");
+    let effects = update(&mut state, Action::ModBrowser(BrowserInput::ToggleMcFilter));
+    if let ActiveView::ModBrowser(b) = &state.active_view {
+        assert!(!b.filters.mc_any, "second toggle restores the instance MC");
     } else {
         panic!()
     }
@@ -1830,29 +1784,21 @@ fn test_lowercase_m_on_instance_list_emits_open_installed_mods() {
 fn test_mod_browser_jk_navigates_when_search_empty() {
     use ichr::mods::types::ModBrowserFetchState;
     let state = AppState {
-        active_view: ActiveView::ModBrowser {
-            slug: "alpha".into(),
-            search: String::new(),
-            is_searching: false,
-            mc_filter_override: None,
-            loader_filter_override: None,
-            results: vec![],
-            selected: 0,
+        active_view: ActiveView::ModBrowser(SearchBrowser {
             fetch_state: ModBrowserFetchState::Ready,
-            selected_detail: None,
-            scroll_offset: 0,
-        },
+            ..SearchBrowser::new("alpha")
+        }),
         ..AppState::default()
     };
     let ev_j = CtEvent::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
     let ev_k = CtEvent::Key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
     assert!(matches!(
         map_event_pub(ev_j, &state),
-        Some(Action::ModBrowserMove(1))
+        Some(Action::ModBrowser(BrowserInput::Move(1)))
     ));
     assert!(matches!(
         map_event_pub(ev_k, &state),
-        Some(Action::ModBrowserMove(-1))
+        Some(Action::ModBrowser(BrowserInput::Move(-1)))
     ));
 }
 
@@ -1864,29 +1810,23 @@ fn test_mod_browser_jk_types_when_in_search_mode() {
     // letter bug).
     use ichr::mods::types::ModBrowserFetchState;
     let state = AppState {
-        active_view: ActiveView::ModBrowser {
-            slug: "alpha".into(),
+        active_view: ActiveView::ModBrowser(SearchBrowser {
             search: "fa".into(),
             is_searching: true,
-            mc_filter_override: None,
-            loader_filter_override: None,
-            results: vec![],
-            selected: 0,
             fetch_state: ModBrowserFetchState::Ready,
-            selected_detail: None,
-            scroll_offset: 0,
-        },
+            ..SearchBrowser::new("alpha")
+        }),
         ..AppState::default()
     };
     let ev_j = CtEvent::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
     let ev_k = CtEvent::Key(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::NONE));
     assert!(matches!(
         map_event_pub(ev_j, &state),
-        Some(Action::ModBrowserTypeSearch('j'))
+        Some(Action::ModBrowser(BrowserInput::Type('j')))
     ));
     assert!(matches!(
         map_event_pub(ev_k, &state),
-        Some(Action::ModBrowserTypeSearch('k'))
+        Some(Action::ModBrowser(BrowserInput::Type('k')))
     ));
 }
 
@@ -1894,29 +1834,22 @@ fn test_mod_browser_jk_types_when_in_search_mode() {
 fn test_mod_browser_arrows_always_navigate_even_with_search() {
     use ichr::mods::types::ModBrowserFetchState;
     let state = AppState {
-        active_view: ActiveView::ModBrowser {
-            slug: "alpha".into(),
+        active_view: ActiveView::ModBrowser(SearchBrowser {
             search: "fabric".into(),
-            is_searching: false,
-            mc_filter_override: None,
-            loader_filter_override: None,
-            results: vec![],
-            selected: 0,
             fetch_state: ModBrowserFetchState::Ready,
-            selected_detail: None,
-            scroll_offset: 0,
-        },
+            ..SearchBrowser::new("alpha")
+        }),
         ..AppState::default()
     };
     let ev_up = CtEvent::Key(KeyEvent::new(KeyCode::Up, KeyModifiers::NONE));
     let ev_dn = CtEvent::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
     assert!(matches!(
         map_event_pub(ev_up, &state),
-        Some(Action::ModBrowserMove(-1))
+        Some(Action::ModBrowser(BrowserInput::Move(-1)))
     ));
     assert!(matches!(
         map_event_pub(ev_dn, &state),
-        Some(Action::ModBrowserMove(1))
+        Some(Action::ModBrowser(BrowserInput::Move(1)))
     ));
 }
 
@@ -1991,7 +1924,7 @@ fn test_cf_open_no_op_when_api_key_absent() {
     let mut s = cf_state(false);
     let effects = update(&mut s, Action::OpenCfBrowser { slug: "x".into() });
     assert!(
-        !matches!(s.active_view, ActiveView::CfBrowser { .. }),
+        !matches!(s.active_view, ActiveView::CfBrowser(_)),
         "active_view must NOT transition to CfBrowser when api key absent"
     );
     assert!(
@@ -2007,7 +1940,7 @@ fn test_cf_open_transitions_to_cf_browser_when_api_key_present() {
     // Happy path -- F opens CfBrowser + emits SearchCurseForge.
     let mut s = cf_state(true);
     let effects = update(&mut s, Action::OpenCfBrowser { slug: "x".into() });
-    assert!(matches!(s.active_view, ActiveView::CfBrowser { .. }));
+    assert!(matches!(s.active_view, ActiveView::CfBrowser(_)));
     assert!(effects
         .iter()
         .any(|e| matches!(e, Effect::SearchCurseForge { .. })));
@@ -2022,7 +1955,7 @@ fn test_cf_open_blocked_while_install_in_flight_on_same_instance() {
         .insert("x".into(), CancellationToken::new());
     let effects = update(&mut s, Action::OpenCfBrowser { slug: "x".into() });
     assert!(
-        !matches!(s.active_view, ActiveView::CfBrowser { .. }),
+        !matches!(s.active_view, ActiveView::CfBrowser(_)),
         "Pitfall 8 -- install in flight must block the F keybind"
     );
     assert!(effects.is_empty(), "Pitfall 8 guard must produce no effect");
@@ -2040,12 +1973,12 @@ fn test_cf_browser_search_loaded_resets_state() {
             hits: hits.clone(),
         },
     );
-    if let ActiveView::CfBrowser {
+    if let ActiveView::CfBrowser(SearchBrowser {
         results,
         fetch_state,
         selected,
         ..
-    } = &s.active_view
+    }) = &s.active_view
     {
         assert_eq!(*selected, 0);
         assert!(matches!(
@@ -2062,9 +1995,13 @@ fn test_cf_browser_search_loaded_resets_state() {
 fn test_cf_browser_type_search_appends_char() {
     let mut s = cf_state(true);
     let _ = update(&mut s, Action::OpenCfBrowser { slug: "x".into() });
-    let _ = update(&mut s, Action::CfBrowserTypeSearch('s'));
-    let _ = update(&mut s, Action::CfBrowserTypeSearch('o'));
-    if let ActiveView::CfBrowser { search_input, .. } = &s.active_view {
+    let _ = update(&mut s, Action::CfBrowser(BrowserInput::Type('s')));
+    let _ = update(&mut s, Action::CfBrowser(BrowserInput::Type('o')));
+    if let ActiveView::CfBrowser(SearchBrowser {
+        search: search_input,
+        ..
+    }) = &s.active_view
+    {
         assert_eq!(search_input, "so");
     } else {
         panic!("expected CfBrowser, got {:?}", s.active_view);
@@ -2074,17 +2011,18 @@ fn test_cf_browser_type_search_appends_char() {
 #[test]
 fn test_cf_browser_open_detail_emits_fetch_cf_mod_effect() {
     // Phase 8-mirror Action ping-pong: half 1.
-    // CfBrowserOpenDetail emits Effect::FetchCfMod -- NOT a combined
+    // Enter in the CF browser emits Effect::FetchCfMod -- NOT a combined
     // OpenCfFilePicker effect. The design locks separate FetchCfMod + ListCfFiles.
     let mut s = cf_state(true);
     let _ = update(&mut s, Action::OpenCfBrowser { slug: "x".into() });
-    let effects = update(
+    let _ = update(
         &mut s,
-        Action::CfBrowserOpenDetail {
+        Action::CfBrowserSearchLoaded {
             slug: "x".into(),
-            mod_id: 12345,
+            hits: vec![cf_hit(12345, "Sodium")],
         },
     );
+    let effects = update(&mut s, Action::CfBrowser(BrowserInput::Activate));
     let found_fetch = effects.iter().any(|e| match e {
         Effect::FetchCfMod { mod_id, .. } => *mod_id == 12345,
         _ => false,
@@ -2949,14 +2887,11 @@ fn test_uppercase_D_inside_resource_browser_opens_drop_modal_with_resource_kind(
     // D inside PackBrowser(Resource) → PackDropPathInput{kind=Resource}.
     let mut s = AppState {
         active_view: ActiveView::PackBrowser {
-            slug: "foo".into(),
             kind: PackKind::Resource,
-            search: String::new(),
-            is_searching: false,
-            fetch_state: ichr::mods::types::ModBrowserFetchState::Ready,
-            results: Vec::new(),
-            selected: 0,
-            scroll_offset: 0,
+            browser: SearchBrowser {
+                fetch_state: ichr::mods::types::ModBrowserFetchState::Ready,
+                ..SearchBrowser::new("foo")
+            },
         },
         ..AppState::default()
     };
@@ -2985,14 +2920,11 @@ fn test_uppercase_D_inside_resource_browser_opens_drop_modal_with_resource_kind(
 fn test_uppercase_D_inside_shader_browser_opens_drop_modal_with_shader_kind() {
     let mut s = AppState {
         active_view: ActiveView::PackBrowser {
-            slug: "bar".into(),
             kind: PackKind::Shader,
-            search: String::new(),
-            is_searching: false,
-            fetch_state: ichr::mods::types::ModBrowserFetchState::Ready,
-            results: Vec::new(),
-            selected: 0,
-            scroll_offset: 0,
+            browser: SearchBrowser {
+                fetch_state: ichr::mods::types::ModBrowserFetchState::Ready,
+                ..SearchBrowser::new("bar")
+            },
         },
         ..AppState::default()
     };
@@ -3030,7 +2962,7 @@ fn test_pack_drop_path_cancel_returns_to_browser() {
     };
     let effects = update(&mut s, Action::PackDropPathCancel);
     assert!(
-        matches!(s.active_view, ActiveView::PackBrowser { kind: PackKind::Resource, slug, .. } if slug == "foo"),
+        matches!(s.active_view, ActiveView::PackBrowser { kind: PackKind::Resource, browser: SearchBrowser { slug, .. }, .. } if slug == "foo"),
         "should return to PackBrowser(Resource, foo)"
     );
     assert!(
@@ -3252,14 +3184,8 @@ fn test_pack_browser_search_loaded_with_matching_slug_kind_populates_results() {
     }];
     let mut s = AppState {
         active_view: ActiveView::PackBrowser {
-            slug: "foo".into(),
             kind: PackKind::Resource,
-            search: String::new(),
-            is_searching: false,
-            fetch_state: ichr::mods::types::ModBrowserFetchState::Loading,
-            results: Vec::new(),
-            selected: 0,
-            scroll_offset: 0,
+            browser: SearchBrowser::new("foo"),
         },
         ..AppState::default()
     };
@@ -3272,8 +3198,12 @@ fn test_pack_browser_search_loaded_with_matching_slug_kind_populates_results() {
         },
     );
     if let ActiveView::PackBrowser {
-        results,
-        fetch_state,
+        browser:
+            SearchBrowser {
+                results,
+                fetch_state,
+                ..
+            },
         ..
     } = &s.active_view
     {
@@ -3289,14 +3219,8 @@ fn test_pack_browser_search_loaded_with_mismatched_slug_does_not_overwrite() {
     // Slug-match-guard: mismatched slug → results stay empty.
     let mut s = AppState {
         active_view: ActiveView::PackBrowser {
-            slug: "foo".into(),
             kind: PackKind::Resource,
-            search: String::new(),
-            is_searching: false,
-            fetch_state: ichr::mods::types::ModBrowserFetchState::Loading,
-            results: Vec::new(),
-            selected: 0,
-            scroll_offset: 0,
+            browser: SearchBrowser::new("foo"),
         },
         ..AppState::default()
     };
@@ -3316,7 +3240,11 @@ fn test_pack_browser_search_loaded_with_mismatched_slug_does_not_overwrite() {
             }],
         },
     );
-    if let ActiveView::PackBrowser { results, .. } = &s.active_view {
+    if let ActiveView::PackBrowser {
+        browser: SearchBrowser { results, .. },
+        ..
+    } = &s.active_view
+    {
         assert!(
             results.is_empty(),
             "mismatched slug should NOT overwrite results"
@@ -3331,14 +3259,8 @@ fn test_pack_browser_search_loaded_with_mismatched_kind_does_not_overwrite() {
     // Kind-match-guard: mismatched kind → results stay empty.
     let mut s = AppState {
         active_view: ActiveView::PackBrowser {
-            slug: "foo".into(),
             kind: PackKind::Resource,
-            search: String::new(),
-            is_searching: false,
-            fetch_state: ichr::mods::types::ModBrowserFetchState::Loading,
-            results: Vec::new(),
-            selected: 0,
-            scroll_offset: 0,
+            browser: SearchBrowser::new("foo"),
         },
         ..AppState::default()
     };
@@ -3358,7 +3280,11 @@ fn test_pack_browser_search_loaded_with_mismatched_kind_does_not_overwrite() {
             }],
         },
     );
-    if let ActiveView::PackBrowser { results, .. } = &s.active_view {
+    if let ActiveView::PackBrowser {
+        browser: SearchBrowser { results, .. },
+        ..
+    } = &s.active_view
+    {
         assert!(
             results.is_empty(),
             "mismatched kind should NOT overwrite results"
