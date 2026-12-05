@@ -65,12 +65,12 @@ pub fn view(state: &AppState, f: &mut Frame) {
     let main = layout[0];
     let dl = layout[1];
 
-    // Phase 8 (08-08) + Phase 9 (09-07): full-screen views (ModBrowser,
+    // Full-screen views (ModBrowser,
     // InstalledModsList, CfBrowser) own the entire `main` rect -- suppress the
     // instance-list background render so the modless view can claim the full
     // body width without bleed-through. The CurseForge file-picker and
     // install-failed modals overlay normally.
-    // Phase 11 (11-04): PackBrowser and InstalledPacksList also claim full screen.
+    // PackBrowser and InstalledPacksList also claim full screen.
     let full_screen = matches!(
         state.active_view,
         ActiveView::ModBrowser(_)
@@ -119,7 +119,7 @@ pub fn view(state: &AppState, f: &mut Frame) {
         ActiveView::CfBrowser(_) => render_cf_browser(f, main, state),
         ActiveView::CfFilePickerModal { .. } => render_cf_file_picker_modal(f, main, state),
         ActiveView::CfInstallFailedModal { .. } => render_cf_install_failed_modal(f, main, state),
-        // Phase 10 (10-06): Modpack import views.
+        // Modpack import views.
         ActiveView::ModpackImportPathInput { .. } => {
             render_modpack_import_path_modal(f, main, state)
         }
@@ -129,7 +129,7 @@ pub fn view(state: &AppState, f: &mut Frame) {
         ActiveView::ModpackImportFailedModal { .. } => {
             render_modpack_import_failed_modal(f, main, state)
         }
-        // Phase 11 (11-04): pack browser + installed packs list + drop-path modal + confirm.
+        // Pack browser + installed packs list + drop-path modal + confirm.
         ActiveView::PackBrowser { .. } => render_pack_browser(f, main, state),
         ActiveView::InstalledPacksList { .. } => render_installed_packs_list(f, main, state),
         ActiveView::PackDropPathInput { .. } => render_pack_drop_path_modal(f, main, state),

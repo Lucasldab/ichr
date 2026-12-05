@@ -1,6 +1,6 @@
 //! Uninstall pack confirm -- inline overlay for removing a resource pack or shader pack.
 //!
-//! Clone-and-parameterize of `uninstall_mod_confirm.rs` per Phase 11 plan.
+//! Clone-and-parameterize of `uninstall_mod_confirm.rs`.
 //! Title text adapts based on kind:
 //!   - Resource pack: "Remove resource pack {file_name}? (y/N)"
 //!   - Shader pack:   "Remove shader pack {file_name}? (y/N)"
@@ -28,7 +28,7 @@ pub fn render_uninstall_pack_confirm(f: &mut Frame, area: Rect, state: &AppState
         return;
     };
 
-    // Modal dimensions per UI-SPEC line 416: min(70, area.width) × 5.
+    // Modal dimensions: min(70, area.width) × 5.
     let w = area.width.min(70);
     let h = 5u16.min(area.height);
     let x = area.x + (area.width.saturating_sub(w)) / 2;

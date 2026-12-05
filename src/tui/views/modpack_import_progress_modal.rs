@@ -2,7 +2,7 @@
 //!
 //! Verbatim adaptation of `loader_install_progress_modal.rs` with field-name
 //! substitutions: `modpack_name` replaces `slug+loader+version`, same
-//! LineGauge + log_tail layout (PATTERNS.md §9).
+//! LineGauge + log_tail layout.
 
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};

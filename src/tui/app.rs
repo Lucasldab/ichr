@@ -1,15 +1,15 @@
-//! Elm-style app state for Phase 2 + Phase 3 + Phase 4 + Phase 5.
+//! Elm-style app state: views, actions, effects, and the pure `update()`.
 //!
-//! Phase 1 variants (Quit, Task, Tick) are preserved. Phase 2 adds view
+//! Core variants (Quit, Task, Tick) drive the loop. View
 //! navigation (OpenCreateModal, CloseModal, ConfirmDelete, ...), instance
 //! lifecycle (SelectVersion, RenameInstance, CloneInstance), and background
 //! completions (ManifestLoaded, InstancesLoaded, VersionInstalled, ...).
-//! Phase 3 adds the launch lifecycle (LaunchInstance, LaunchJobStarted,
+//! Launch lifecycle: (LaunchInstance, LaunchJobStarted,
 //! InstanceLaunched, InstanceExited, LaunchFailed, StopInstance), the
 //! launch jobs (slug to CancellationToken), and LaunchFailedModal.
 //! Phase 4 adds Microsoft account management (AccountsList, AddAccountDeviceCode,
 //! AccountAuthFailed views) and the MSA launch integration via AuthContext.
-//! Phase 5 adds the Java picker modal (JavaPickerModal view, OpenJavaPicker,
+//! Java picker modal: (JavaPickerModal view, OpenJavaPicker,
 //! JavaPickerOptionsLoaded, etc.) for per-instance java_override management.
 
 use std::collections::{HashMap, HashSet};
@@ -80,7 +80,7 @@ pub enum ActiveView {
         current: String,
         original: String,
     },
-    /// Inline group editor (INST-06 -- mirrors RenameInline).
+    /// Inline group editor (mirrors RenameInline).
     GroupInline {
         slug: String,
         buffer: String,
@@ -93,11 +93,11 @@ pub enum ActiveView {
         error: String,
         log_tail: String,
     },
-    /// AUTH-06 account list view. Entered via `A` from InstanceList.
+    /// Account list view. Entered via `A` from InstanceList.
     AccountsList {
         selected: usize,
     },
-    /// AUTH-01 device-code modal. `expires_at` drives the countdown;
+    /// Device-code modal. `expires_at` drives the countdown;
     /// the render loop recomputes "seconds remaining" each frame.
     AddAccountDeviceCode {
         user_code: String,
@@ -105,7 +105,7 @@ pub enum ActiveView {
         expires_at: Instant,
         stage: String,
     },
-    /// AUTH-02 error modal (e.g., "No Xbox profile -- visit xbox.com/profile").
+    /// Error modal (e.g., "No Xbox profile -- visit xbox.com/profile").
     AccountAuthFailed {
         reason: String,
     },
@@ -116,12 +116,12 @@ pub enum ActiveView {
         options: Vec<JavaPickerRow>,
         selected: usize,
     },
-    /// Phase 6: choose between None / Fabric / Quilt for an instance.
+    /// Choose between None / Fabric / Quilt for an instance.
     LoaderPickerModal {
         slug: String,
         selected: usize,
     },
-    /// Phase 6: choose a specific loader version after the user picks Fabric or Quilt.
+    /// Choose a specific loader version after the user picks Fabric or Quilt.
     LoaderVersionPickerModal {
         slug: String,
         loader: LoaderType,
@@ -131,7 +131,7 @@ pub enum ActiveView {
         selected: usize,
         current_version: Option<String>,
     },
-    /// Phase 6: live progress modal during install.
+    /// Live progress modal during install.
     LoaderInstallProgressModal {
         slug: String,
         loader: LoaderType,
@@ -142,10 +142,10 @@ pub enum ActiveView {
         bytes_done: u64,
         bytes_total: u64,
         cancel_token_key: String,
-        /// Phase 7: live log tail from installer subprocess output (D-02).
+        /// Live log tail from installer subprocess output.
         log_tail: String,
     },
-    /// Phase 6: error modal when install fails (mirrors LaunchFailedModal).
+    /// Error modal when install fails (mirrors LaunchFailedModal).
     LoaderInstallFailedModal {
         slug: String,
         loader: LoaderType,
@@ -153,7 +153,7 @@ pub enum ActiveView {
         error: String,
         log_tail: String,
     },
-    /// Phase 6: inline confirm overlay when switching loader (mirrors DeleteConfirm).
+    /// Inline confirm overlay when switching loader (mirrors DeleteConfirm).
     LoaderSwitchConfirm {
         slug: String,
         from_loader: Option<String>,
@@ -172,8 +172,8 @@ pub enum ActiveView {
         versions: Vec<ModrinthVersionEntry>,
         selected: usize,
     },
-    /// Phase 8 (MOD-02): centered modal listing required/optional/incompatible deps.
-    /// Rendered by `src/tui/views/dep_confirm_modal.rs` (added in 08-08).
+    /// Centered modal listing required/optional/incompatible deps.
+    /// Rendered by `src/tui/views/dep_confirm_modal.rs`.
     DepConfirmModal {
         slug: String,
         project_id: String,
@@ -192,23 +192,23 @@ pub enum ActiveView {
         /// `Effect::InstallModWithDeps` without re-fetching.
         root_version: Box<ModrinthVersion>,
     },
-    /// Phase 8 (MOD-05): full-screen single-column installed-mods table.
-    /// Rendered by `src/tui/views/installed_mods_list.rs` (added in 08-08).
+    /// Full-screen single-column installed-mods table.
+    /// Rendered by `src/tui/views/installed_mods_list.rs`.
     InstalledModsList {
         slug: String,
         mods: Vec<InstalledModRow>,
         selected: usize,
     },
-    /// Phase 8 (MOD-07): inline overlay confirm for uninstalling a mod.
-    /// Rendered by `src/tui/views/uninstall_mod_confirm.rs` (added in 08-08).
+    /// Inline overlay confirm for uninstalling a mod.
+    /// Rendered by `src/tui/views/uninstall_mod_confirm.rs`.
     UninstallModConfirm {
         slug: String,
         /// Modrinth project_id or filesystem hash for manual mods.
         mod_id: String,
         display_name: String,
     },
-    /// Phase 8 (MOD-02): error modal when a mod install fails.
-    /// Rendered by `src/tui/views/mod_install_failed_modal.rs` (added in 08-08).
+    /// Error modal when a mod install fails.
+    /// Rendered by `src/tui/views/mod_install_failed_modal.rs`.
     ModInstallFailedModal {
         slug: String,
         mod_title: String,
@@ -232,10 +232,9 @@ pub enum ActiveView {
         files: Vec<crate::mods::curseforge::types::CurseForgeFileEntry>,
         selected: usize,
     },
-    /// Phase 9 (MOD-04): error modal shown when an install fails -- most importantly
+    /// Error modal shown when an install fails -- most importantly
     /// the FileNotDownloadable case where `web_url` is `Some(url)` so the modal
-    /// can render an "Open in browser:" line. Per 09-RESEARCH.md §"downloadUrl
-    /// null UX" lines 252-289.
+    /// can render an "Open in browser:" line.
     CfInstallFailedModal {
         slug: String,
         mod_title: String,
@@ -245,15 +244,15 @@ pub enum ActiveView {
         web_url: Option<String>,
     },
 
-    // ── Phase 10 (Modpack Import) -- see 10-PATTERNS.md ──
-    /// Phase 10 (PACK-01): centered text-entry modal for path to .mrpack.
+    // ── Modpack Import ──
+    /// Centered text-entry modal for path to .mrpack.
     /// Rendered by `src/tui/views/modpack_import_path_modal.rs`.
     ModpackImportPathInput {
         buffer: String,
         error: Option<String>,
     },
-    /// Phase 10 (PACK-01/02/03/06): live progress modal during import.
-    /// Mirrors `LoaderInstallProgressModal` shape; see PATTERNS.md §9.
+    /// Live progress modal during import.
+    /// Mirrors the `LoaderInstallProgressModal` shape.
     /// Rendered by `src/tui/views/modpack_import_progress_modal.rs`.
     ModpackImportProgressModal {
         modpack_name: String,
@@ -265,8 +264,8 @@ pub enum ActiveView {
         cancel_token_key: String,
         log_tail: String,
     },
-    /// Phase 10: error modal when import fails. Esc dismisses.
-    /// Mirrors `LoaderInstallFailedModal`; see PATTERNS.md §10.
+    /// Error modal when import fails. Esc dismisses.
+    /// Mirrors `LoaderInstallFailedModal`.
     ModpackImportFailedModal {
         modpack_name: String,
         error: String,
@@ -305,7 +304,7 @@ pub enum ActiveView {
         mod_id: String,
         file_name: String,
     },
-    /// Phase 11 follow-up: error modal when a pack install fails.
+    /// error modal when a pack install fails.
     /// Mirrors `ModInstallFailedModal` so the failure surfaces in UI rather
     /// than only the log file (previously `PackInstallFailed` only emitted
     /// `tracing::warn`).
@@ -330,7 +329,7 @@ pub enum PackInstallFailedReturnTo {
 
 /// Where the `Action::DismissModInstallFailed` arm should return to.
 /// Set when the failure modal is opened, based on the previous active view
-/// (per UI-SPEC line 626: "returns to whichever view triggered the install").
+/// (per "returns to whichever view triggered the install").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModInstallFailedReturnTo {
     ModBrowser,
@@ -388,7 +387,7 @@ pub struct AppState {
     /// Phase 9 (MOD-03): true iff a CurseForge API key was resolved at startup.
     /// Set by 09-07 in `run.rs` from `cf_service.api_key_present()`. Read by
     /// the `OpenCfBrowser` arm to silently no-op the F keybind when no key is
-    /// configured (Pitfall 1 surface -- 09-RESEARCH.md §"Keybind guard").
+    /// configured.
     pub cf_api_key_present: bool,
     /// Per-instance set of installed Modrinth project_ids (mods).
     /// Source of truth for stamping `already_installed` on ModBrowser results
@@ -406,17 +405,17 @@ pub struct AppState {
     /// hardcoded UX so introducing this field is a no-op until
     /// renderers / handlers migrate to read from it.
     pub config: Arc<Config>,
-    /// Phase 13: image-protocol picker, populated at startup if the
+    /// Image-protocol picker, populated at startup if the
     /// terminal supports kitty / sixel / iterm2. Owned here so the
     /// (incoming) IconService can borrow it for `new_protocol(...)`.
     /// `None` on halfblocks-only terminals or when detection failed.
     pub image_picker: Option<ratatui_image::picker::Picker>,
-    /// Phase 13: derived flag -- true iff `image_picker` is Some AND the
+    /// Derived flag -- true iff `image_picker` is Some AND the
     /// detected protocol is something better than halfblocks. Detail-pane
     /// renderers consult this before carving an icon Rect; on false they
     /// keep the existing text-only layout (no flicker, no empty box).
     pub icon_rendering_enabled: bool,
-    /// Phase 13: shared icon service (HTTP fetch + LRU). Set when
+    /// Shared icon service (HTTP fetch + LRU). Set when
     /// `icon_rendering_enabled` is true. `Arc` so spawned `Effect::FetchIcon`
     /// tasks can share the same LRU view.
     pub icon_service: Option<std::sync::Arc<crate::icons::IconService>>,
@@ -424,7 +423,6 @@ pub struct AppState {
 
 #[derive(Debug, Clone)]
 pub enum Action {
-    // Phase 1
     Quit,
     Task(TaskEvent),
     Tick,
@@ -446,7 +444,7 @@ pub enum Action {
     TypeName(char),
     /// Pasted text into the CreateModal name-input field -- applies on
     /// terminals that emit `Event::Paste(String)` (bracketed-paste mode,
-    /// enabled at terminal init in 08.1-04). Buffer-mutation only; no
+    /// enabled at terminal init). Buffer-mutation only; no
     /// downstream effect (mirrors `TypeName` behaviour).
     PasteName(String),
     BackspaceName,
@@ -465,7 +463,7 @@ pub enum Action {
     ConfirmDelete,
     CancelDelete,
 
-    // Group editor (INST-06 -- mirrors rename pattern)
+    // Group editor (mirrors rename pattern)
     OpenGroupInput {
         slug: String,
         current: String,
@@ -475,7 +473,7 @@ pub enum Action {
     SubmitGroup,
     CancelGroupInput,
 
-    // Phase 4: accounts
+    // Accounts
     OpenAccounts,
     CloseAccounts,
     AccountsLoaded(Vec<Account>),
@@ -505,7 +503,7 @@ pub enum Action {
     /// the device-code auth task into state.jobs under `JobKey::AddAccount`.
     AddAccountTokenCreated(CancellationToken),
 
-    // Phase 5: Java picker
+    // Java picker
     /// Open the Java picker for a specific instance (dispatched by `j` keybind).
     OpenJavaPicker {
         slug: String,
@@ -531,7 +529,7 @@ pub enum Action {
         reason: String,
     },
 
-    // Phase 6: Loader picker
+    // Loader picker
     /// Open the loader type picker for a specific instance (dispatched by `L` keybind).
     OpenLoaderPicker {
         slug: String,
@@ -574,7 +572,7 @@ pub enum Action {
         bytes_done: u64,
         bytes_total: u64,
     },
-    /// Phase 7 (D-02): live log-tail line from the installer subprocess -- updates
+    /// Live log-tail line from the installer subprocess -- updates
     /// `LoaderInstallProgressModal.log_tail` without touching the gauge percentage.
     LoaderInstallLogTail {
         slug: String,
@@ -603,7 +601,7 @@ pub enum Action {
     /// Cancel the loader switch (n/Esc in switch confirm modal).
     CancelLoaderSwitch,
 
-    // Phase 3: launch lifecycle
+    // Launch lifecycle
     /// Dispatch when Enter is pressed on a non-running instance row.
     LaunchInstance {
         slug: String,
@@ -655,7 +653,7 @@ pub enum Action {
     },
     ServiceErrored(String),
 
-    // ── Phase 8 (Modrinth Integration) -- see UI-SPEC §Keybind Contract ──
+    // ── Modrinth Integration ──
     // Mod browser
     /// `M` keybind on InstanceList -- opens the Modrinth mod browser for the
     /// given instance. Pitfall 8 guard: silent no-op if a previous mod install
@@ -669,7 +667,7 @@ pub enum Action {
         hits: Vec<ModrinthSearchHit>,
     },
     /// Async result: Modrinth search failed -- drives `fetch_state = Error(message)`.
-    /// Mirrors `Action::CfBrowserSearchFailed`. Closes GAP-8-F (Phase 8.1 gap closure):
+    /// Mirrors `Action::CfBrowserSearchFailed`. Closes the search-failure gap:
     /// previously the network-error path dispatched `ModBrowserSearchLoaded { hits: [] }`
     /// which the view rendered as "No mods found", conflating reachability with empty results.
     ModBrowserSearchFailed {
@@ -710,8 +708,8 @@ pub enum Action {
     /// `y`/`Y` on DepConfirmModal -- fires `Effect::InstallModWithDeps` IFF
     /// `has_conflict == false`.
     ConfirmModInstall,
-    /// `n`/`Esc` on DepConfirmModal -- returns to ModVersionPickerModal per
-    /// UI-SPEC line 597 (preserves user's place).
+    /// `n`/`Esc` on DepConfirmModal -- returns to ModVersionPickerModal,
+    /// preserving the user's place.
     CancelModInstall,
 
     // Install lifecycle
@@ -725,7 +723,7 @@ pub enum Action {
     },
     /// Install completed successfully -- clears the mod job AND walks the
     /// open ModBrowser results (if any) to stamp `already_installed = true` for
-    /// the matching `project_id` (Pitfall 10 fix).
+    /// the matching `project_id`.
     ModInstalled {
         slug: String,
         project_id: String,
@@ -779,7 +777,7 @@ pub enum Action {
     /// Esc on InstalledModsList -- returns to InstanceList.
     CloseInstalledMods,
 
-    // ── Phase 9 (CurseForge Integration) -- see 09-RESEARCH.md §TUI Integration Plumbing ──
+    // ── CurseForge Integration ──
     /// `F` keybind on InstanceList -- opens the CurseForge mod browser for the
     /// given instance. Pitfall 1 guard: silent no-op when `cf_api_key_present == false`.
     /// Pitfall 8 guard: silent no-op when `jobs.is_running(&JobKey::Mod(slug))`.
@@ -799,7 +797,7 @@ pub enum Action {
     /// Input inside the CurseForge browser (see `crate::tui::browser`).
     CfBrowser(BrowserInput),
     /// Async result: project detail loaded -- Action ping-pong half 2: emits `Effect::ListCfFiles`.
-    /// Mirrors Phase 8's `ModDetailLoaded → ModVersionsLoaded` chain.
+    /// Mirrors the Modrinth `ModDetailLoaded → ModVersionsLoaded` chain.
     CfBrowserDetailLoaded {
         slug: String,
         detail: crate::mods::curseforge::types::CurseForgeProjectDetail,
@@ -815,7 +813,7 @@ pub enum Action {
     /// Enter on a CfFilePickerModal row -- emits `Effect::InstallCfMod`.
     /// Pitfall 8 guard: silent no-op when `jobs.is_running(&JobKey::Mod(slug))`.
     CfFilePickerConfirm,
-    /// Internal -- emitted by execute_effects (09-07) inside the spawned task body
+    /// Internal -- emitted by execute_effects inside the spawned task body
     /// BEFORE install_mod_into_instance begins. Inserts the CancellationToken
     /// into `jobs` (`JobKey::Mod`) (single-mutation point shared with Phase 8).
     CfModInstallStarted {
@@ -831,7 +829,7 @@ pub enum Action {
     },
     /// Install failed -- clears the `JobKey::Mod(slug)` job, transitions to
     /// `CfInstallFailedModal`. `web_url` is `Some(url)` for FileNotDownloadable
-    /// (the load-bearing UX path per MOD-04).
+    /// (the load-bearing UX path.
     CfModInstallFailed {
         slug: String,
         mod_title: String,
@@ -842,7 +840,7 @@ pub enum Action {
     /// Esc on CfInstallFailedModal -- returns to InstanceList.
     CfDismissInstallFailed,
 
-    // ── Phase 10 (Modpack Import) -- see 10-PATTERNS.md ──
+    // ── Modpack Import ──
     /// `i` (lowercase) keybind on InstanceList -- opens the path-entry modal
     /// for importing a `.mrpack` file from disk.
     OpenModpackImport,
@@ -894,7 +892,7 @@ pub enum Action {
     /// Esc on ModpackImportFailedModal -- returns to InstanceList.
     DismissModpackImportFailed,
 
-    // ── Phase 11 (11-04): Pack browser + installed list + drop-path ──────────
+    // ── Pack browser + installed list + drop-path ───────────────────────────────
     /// Open the Modrinth pack browser for a given slug + kind.
     OpenPackBrowser {
         slug: String,
@@ -991,7 +989,7 @@ pub enum Action {
         new_enabled: bool,
     },
     /// Pack toggle failed (rename failed, file missing, shader rejected, etc.).
-    /// Surfaced as `transient_status` on `InstalledPacksList`. (GAP-11-B)
+    /// Surfaced as `transient_status` on `InstalledPacksList`.
     PackToggleFailed {
         slug: String,
         kind: PackKind,
@@ -999,7 +997,7 @@ pub enum Action {
     },
     /// Browser auto-pick stage: full `ModrinthVersion` resolved by the
     /// `Effect::FetchPackVersions` task; `update()` arm dispatches the
-    /// existing `Effect::InstallPackFromModrinth` (GAP-11-A wiring).
+    /// existing `Effect::InstallPackFromModrinth`.
     AutoStartPackInstall {
         slug: String,
         kind: PackKind,
@@ -1010,14 +1008,14 @@ pub enum Action {
     },
     /// Browser auto-pick stage: list-versions or get-version request failed.
     /// Tail-routed to `Action::PackInstallFailed` so the existing failure UI
-    /// surfaces uniformly (GAP-11-A wiring).
+    /// surfaces uniformly.
     PackVersionsFailed {
         slug: String,
         kind: PackKind,
         project_id: String,
         message: String,
     },
-    /// Phase 13: an `Effect::FetchIcon` task completed; the IconService
+    /// An `Effect::FetchIcon` task completed; the IconService
     /// LRU now holds the decoded `Protocol` for `(source, project_id)`.
     /// Carries no payload -- consumers re-read via `service.try_get()`.
     /// State change is a no-op; the variant exists so the receive loop
@@ -1026,7 +1024,7 @@ pub enum Action {
         source: crate::icons::IconSource,
         project_id: String,
     },
-    /// Phase 14: response from `Effect::ResolveInstalledIcons`. Carries
+    /// Response from `Effect::ResolveInstalledIcons`. Carries
     /// (project_id, icon_url) pairs hydrated for an installed-mods or
     /// installed-packs view. The arm fans out one `Effect::FetchIcon`
     /// per non-None URL so in-row cells populate without a per-frame
@@ -1041,8 +1039,7 @@ pub enum Action {
 /// Effects requested by `update()`. NOTE: there is deliberately NO
 /// `SpawnVersionInstall` variant -- creating an instance and installing its
 /// version are performed by a single `CreateInstance` effect, handled
-/// atomically by the runtime (02-07-03 `execute_effects`). See 02-07 plan
-/// header for the rationale (checker blocker B2).
+/// atomically by the runtime (`execute_effects`).
 #[derive(Debug, Clone)]
 pub enum Effect {
     Quit,
@@ -1098,29 +1095,29 @@ pub enum Effect {
         slug: String,
         override_id: Option<JavaRuntimeId>,
     },
-    /// Phase 6: fetch the list of loader versions for a given LoaderType.
+    /// Fetch the list of loader versions for a given LoaderType.
     FetchLoaderVersions {
         slug: String,
         loader_type: LoaderType,
     },
-    /// Phase 6: spawn the install_loader pipeline.
+    /// Spawn the install_loader pipeline.
     InstallLoader {
         slug: String,
         loader_type: LoaderType,
         mc_version: String,
         loader_version: String,
     },
-    /// Phase 6: cancel the running install for the given slug.
+    /// Cancel the running install for the given slug.
     CancelLoaderInstall {
         slug: String,
     },
-    /// Phase 6: remove the active loader from an instance.
+    /// Remove the active loader from an instance.
     RemoveLoader {
         slug: String,
     },
 
-    // ── Phase 8 (Modrinth Integration) -- wired by 08-08 run.rs effect arms ──
-    /// MOD-01: search Modrinth for mods matching the query, filtered by the
+    // ── Modrinth Integration -- wired by the run.rs effect arms ──
+    /// Search Modrinth for mods matching the query, filtered by the
     /// instance's MC version + loader (with optional UI override).
     SearchModrinth {
         slug: String,
@@ -1128,12 +1125,12 @@ pub enum Effect {
         mc: Option<String>,
         loader: Option<LoaderInfo>,
     },
-    /// MOD-01: fetch the project detail (right pane) for the highlighted mod.
+    /// Fetch the project detail (right pane) for the highlighted mod.
     FetchModDetail {
         slug: String,
         project_id: String,
     },
-    /// MOD-01: list all versions of a project compatible with the instance's MC + loader.
+    /// List all versions of a project compatible with the instance's MC + loader.
     ListModVersions {
         slug: String,
         project_id: String,
@@ -1141,7 +1138,7 @@ pub enum Effect {
         mc: Option<String>,
         loader: Option<LoaderInfo>,
     },
-    /// MOD-02: BFS-resolve dependencies for a chosen version (with installed-set diff).
+    /// BFS-resolve dependencies for a chosen version (with installed-set diff).
     ResolveModDependencies {
         slug: String,
         project_id: String,
@@ -1151,7 +1148,7 @@ pub enum Effect {
         mc: String,
         loader: Option<LoaderInfo>,
     },
-    /// MOD-02: download + verify + install the root + dep graph; updates ledger.
+    /// Download + verify + install the root + dep graph; updates ledger.
     InstallModWithDeps {
         slug: String,
         project_slug: String,
@@ -1159,51 +1156,51 @@ pub enum Effect {
         root_version: Box<ModrinthVersion>,
         graph: Box<ResolvedDepGraph>,
     },
-    /// MOD-06: rename `.jar` ↔ `.jar.disabled` and update the ledger row.
+    /// Rename `.jar` ↔ `.jar.disabled` and update the ledger row.
     /// Suffix `Eff` disambiguates from `Action::ToggleModEnabled`.
     ToggleModEnabledEff {
         slug: String,
         mod_id: String,
         want_enabled: bool,
     },
-    /// MOD-07: delete the mod file and remove its row from the ledger.
+    /// Delete the mod file and remove its row from the ledger.
     UninstallMod {
         slug: String,
         mod_id: String,
     },
-    /// MOD-05: read the per-instance ledger and dispatch `InstalledModsLoaded`.
+    /// Read the per-instance ledger and dispatch `InstalledModsLoaded`.
     FetchInstalledMods {
         slug: String,
     },
 
-    // ── Phase 9 (CurseForge Integration) -- wired by 09-07 run.rs effect arms ──
+    // ── CurseForge Integration -- wired by the run.rs effect arms ──
     // LOCKED set: `FetchCfMod` + `ListCfFiles` are kept SEPARATE (mirrors
-    // Phase 8's ListModVersions / FetchModDetail split). Do NOT add a combined
+    // the Modrinth ListModVersions / FetchModDetail split). Do NOT add a combined
     // `OpenCfFilePicker` effect -- the design relies on the Action ping-pong
     // pattern: CfBrowser(Activate) → FetchCfMod → CfBrowserDetailLoaded →
     // ListCfFiles → CfFilePickerLoaded.
-    /// MOD-03: search CurseForge mods matching the query, filtered by MC + loader.
+    /// Search CurseForge mods matching the query, filtered by MC + loader.
     SearchCurseForge {
         slug: String,
         query: String,
         mc: Option<String>,
         loader: Option<i32>,
     },
-    /// MOD-03: fetch a single CurseForge project detail (right pane / file picker prep).
+    /// Fetch a single CurseForge project detail (right pane / file picker prep).
     FetchCfMod {
         slug: String,
         mod_id: u64,
     },
-    /// MOD-03: list available files for a CurseForge mod, filtered by MC + loader.
+    /// List available files for a CurseForge mod, filtered by MC + loader.
     ListCfFiles {
         slug: String,
         mod_id: u64,
         mc: Option<String>,
         loader: Option<i32>,
     },
-    /// MOD-03/MOD-04: download + verify + install a CurseForge file into the instance.
+    /// Download + verify + install a CurseForge file into the instance.
     /// FileNotDownloadable surfaces via `Action::CfModInstallFailed { web_url: Some(_), .. }`.
-    /// Both wire types are boxed to keep `Effect` small (mirrors Phase 8's
+    /// Both wire types are boxed to keep `Effect` small (mirrors the Modrinth
     /// `InstallModWithDeps { root_version: Box<ModrinthVersion>, .. }` pattern).
     InstallCfMod {
         slug: String,
@@ -1211,16 +1208,16 @@ pub enum Effect {
         file: Box<crate::mods::curseforge::types::CurseForgeFileEntry>,
     },
 
-    // ── Phase 10 (Modpack Import) ──
-    /// PACK-01: spawn the import_mrpack pipeline.
+    // ── Modpack Import ──
+    /// Spawn the import_mrpack pipeline.
     ImportModpack {
         mrpack_path: std::path::PathBuf,
     },
-    /// PACK-01: cancel the running modpack import (no-op hook for symmetry with
+    /// Cancel the running modpack import (no-op hook for symmetry with
     /// CancelLoaderInstall -- the actual token.cancel() happened in update()).
     CancelModpackImport,
 
-    // ── Phase 11 (11-04): Pack browser + install effects ─────────────────────
+    // ── Pack browser + install effects ──────────────────────────────────────────
     /// Search Modrinth for packs of the given kind. `mc` is the MC version filter.
     SearchPacks {
         slug: String,
@@ -1248,7 +1245,7 @@ pub enum Effect {
         project_title: String,
         version: ModrinthVersion,
     },
-    /// Browser Enter-key install (GAP-11-A): list versions for a Modrinth pack
+    /// Browser Enter-key install: list versions for a Modrinth pack
     /// project, auto-pick the first `is_latest_stable=true` (fallback
     /// `versions.first()`), fetch the full version body, then dispatch
     /// `Action::AutoStartPackInstall` which fans out to
@@ -1273,13 +1270,13 @@ pub enum Effect {
         kind: PackKind,
         mod_id: String,
     },
-    /// Phase 13: fetch a project icon, decode it, and cache the protocol
+    /// Fetch a project icon, decode it, and cache the protocol
     /// in `IconService`. Triggered when a browser selection changes and
     /// `state.icon_rendering_enabled` is true. Completion is signalled
     /// via `Action::IconFetched`, which causes the next render frame to
     /// pick up the cached protocol via `IconService::try_get`.
     ///
-    /// Phase 14 adds `purpose` so detail-pane and list-row fetches can
+    /// `purpose` lets so detail-pane and list-row fetches can
     /// coexist in the LRU at different sizes (8x4 vs 3x2). The run-loop
     /// resolves `purpose` to a `Rect` via `IconFetchPurpose::target_rect`.
     FetchIcon {
@@ -1288,7 +1285,7 @@ pub enum Effect {
         url: String,
         purpose: crate::icons::IconFetchPurpose,
     },
-    /// Phase 14: hydrate `icon_url`s for an installed-mods or
+    /// Hydrate `icon_url`s for an installed-mods or
     /// installed-packs list before the rich-path can show icons. The
     /// installed-ledger persists `project_id` but not the URL; this
     /// effect calls the registry's batch-projects endpoint and emits
@@ -1317,7 +1314,7 @@ fn loader_label_short(kind: crate::domain::instance::ModloaderKind, version: &st
 /// Apply the current LoaderVersionPickerModal filter+search to its `versions`,
 /// returning indices (into the original list) of visible rows. Quilt with
 /// `filter_stable_only=true` shows all versions but the renderer adds `(beta)`
-/// suffix per UI-SPEC §Open Question 3 lock-in. For Fabric, `filter_stable_only`
+/// suffix. For Fabric, `filter_stable_only`
 /// hides unstable versions.
 pub fn loader_versions_visible_indices(
     versions: &[LoaderVersionEntry],
@@ -1331,8 +1328,8 @@ pub fn loader_versions_visible_indices(
         .enumerate()
         .filter(|(_, v)| match loader {
             LoaderType::Fabric => !filter_stable_only || v.stable,
-            LoaderType::Quilt => true, // see UI-SPEC §Loader Version Picker (Quilt)
-            // Forge/NeoForge: apply stable filter same as Fabric (07-02 populates stable field)
+            LoaderType::Quilt => true, // Quilt shows all; renderer marks betas
+            // Forge/NeoForge: apply stable filter same as Fabric (stable field is populated)
             LoaderType::Forge | LoaderType::NeoForge => !filter_stable_only || v.stable,
         })
         .filter(|(_, v)| s_lc.is_empty() || v.version.to_ascii_lowercase().contains(&s_lc))
@@ -1369,13 +1366,13 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
         Action::Tick => vec![],
 
-        // Phase 13: icon fetch completed. State doesn't change -- the
+        // Icon fetch completed. State doesn't change -- the
         // protocol now sits in `IconService`'s LRU and the next render
         // frame picks it up via `try_get`. The variant exists so the
         // run-loop receives an action and triggers a redraw.
         Action::IconFetched { .. } => vec![],
 
-        // Phase 14: ResolveInstalledIcons returned (project_id, icon_url)
+        // ResolveInstalledIcons returned (project_id, icon_url)
         // pairs for the installed-list. Fan out one FetchIcon per
         // non-None URL; the IconService LRU + on-disk cache absorb
         // duplicates if the user opens the list multiple times.
@@ -1454,7 +1451,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
         Action::PasteName(s) => {
             // Bracketed-paste payload: append full pasted string in one
-            // dispatch (08.1-04 / GAP-8-C). Mirrors TypeName: pure buffer
+            // dispatch  Mirrors TypeName: pure buffer
             // mutation, no effect emitted.
             if let ActiveView::CreateModal(CreateStep::NameInput { current, error }) =
                 &mut state.active_view
@@ -1654,7 +1651,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
 
-        // Phase 4: accounts
+        // Accounts
         Action::OpenAccounts => {
             state.active_view = ActiveView::AccountsList { selected: 0 };
             vec![Effect::FetchAccounts]
@@ -1733,7 +1730,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
 
-        // Phase 3: launch lifecycle
+        // Launch lifecycle
         Action::LaunchInstance { slug } => {
             if state.jobs.is_running(&JobKey::Launch(slug.clone())) {
                 // Belt-and-suspenders: already running, no-op (T-03-05-01).
@@ -1783,7 +1780,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             };
             vec![]
         }
-        // Phase 5: Java picker
+        // Java picker
         Action::OpenJavaPicker { slug } => {
             // Block picker for running instances (can't change java mid-game).
             if state.jobs.is_running(&JobKey::Launch(slug.clone())) {
@@ -1860,7 +1857,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![Effect::FetchInstances]
         }
 
-        // Phase 6: Loader picker arms
+        // Loader picker arms
         Action::OpenLoaderPicker { slug } => {
             // T-06-16: block picker if instance is running.
             if state.jobs.is_running(&JobKey::Launch(slug.clone())) {
@@ -1932,7 +1929,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                     }]
                 }
                 2 => {
-                    // Quilt row -- show all by default (Open Question 3 lock)
+                    // Quilt row -- show all by default
                     let current_version = state
                         .instances
                         .iter()
@@ -2127,7 +2124,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             // "← currently installed" hint), so it is None for cross-kind switches
             // and cannot be used to detect that the user is switching loader TYPE.
             // Compute installed_loader fresh here so cross-kind switches still trip
-            // the WARNING confirm modal (UAT Check 5 regression -- major).
+            // the WARNING confirm modal.
             let installed_loader: Option<(crate::domain::instance::ModloaderKind, String)> = state
                 .instances
                 .iter()
@@ -2256,7 +2253,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
         Action::LoaderInstallLogTail { slug, tail } => {
-            // Phase 7 (D-02): update the live log tail in the progress modal without
+            // Update the live log tail in the progress modal without
             // touching the gauge percentage -- these events come from [log-tail]-prefixed
             // TaskEvent::Progress messages filtered in the run.rs forwarder.
             if let ActiveView::LoaderInstallProgressModal {
@@ -2356,11 +2353,11 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
 
-        // ── Phase 8 (Modrinth Integration) -- pure update() arms ──
+        // ── Modrinth Integration -- pure update() arms ──
         // All arms below mutate AppState and (optionally) emit Effects. NO arm
-        // performs HTTP, file I/O, or task spawning -- those live in 08-08 run.rs.
+        // performs HTTP, file I/O, or task spawning -- those live in run.rs.
         Action::OpenModBrowser { slug } => {
-            // Pitfall 8 (08-RESEARCH.md §Pitfall 8): silent no-op if a previous
+            // Silent no-op if a previous
             // mod install for this instance is still in flight. The user is not
             // shown an error -- just nothing happens. Tested by
             // `test_open_mod_browser_blocked_when_install_in_flight`.
@@ -2493,8 +2490,8 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                 state.active_view = ActiveView::default();
                 return vec![];
             };
-            // Mirror Phase 6's LoaderVersionPickerCancel: re-open browser cleanly.
-            // Issue OpenModBrowser semantics inline (without the Pitfall 8 guard,
+            // Mirror LoaderVersionPickerCancel: re-open browser cleanly.
+            // Issue OpenModBrowser semantics inline (without the in-flight guard,
             // since cancelling a version-pick means there's no install in flight).
             vec![show_mod_browser(state, slug)]
         }
@@ -2542,7 +2539,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                     ..
                 } => {
                     if *has_conflict {
-                        // T-08-07-04 mitigation: y is a no-op when has_conflict.
+                        // y is a no-op when has_conflict.
                         return vec![];
                     }
                     Some((
@@ -2575,11 +2572,11 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                 total_new_files,
             });
             // project_slug is NOT stored on the modal; the InstallModWithDeps
-            // effect arm in 08-08 will look it up from the root_version.
-            // We pass the project_id-as-slug placeholder; 08-08 will resolve.
+            // effect arm will look it up from the root_version.
+            // We pass the project_id-as-slug placeholder; the arm resolves it.
             let project_slug = root_version.project_id.clone();
-            // Stay on the modal until ModInstallStarted arrives (then 08-08
-            // transitions to ModBrowser per UI-SPEC §11 background install).
+            // Stay on the modal until ModInstallStarted arrives (then the run
+            // loop transitions to ModBrowser; installs run in the background).
             vec![Effect::InstallModWithDeps {
                 slug,
                 project_slug,
@@ -2590,11 +2587,11 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
 
         Action::CancelModInstall => {
-            // Per UI-SPEC line 597 -- return to ModVersionPickerModal preserving
+            // Return to ModVersionPickerModal preserving
             // slug/project context. We do not have the original versions list cached
             // here; transition to the picker with empty versions and selected=0.
-            // (08-08 may choose to re-fetch via ListModVersions; the spec only
-            // requires the user lands back on the version picker.)
+            // (The run loop may re-fetch via ListModVersions; all that matters is
+            // that the user lands back on the version picker.)
             let captured = match &state.active_view {
                 ActiveView::DepConfirmModal {
                     slug,
@@ -2635,7 +2632,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         } => {
             state.jobs.start(JobKey::Mod(slug.clone()), token);
             // Transition active_view back to ModBrowser so the user can browse
-            // more while the install runs in the background (UI-SPEC §11).
+            // more while the install runs in the background.
             // mc/loader from the instance.
             vec![show_mod_browser(state, slug)]
         }
@@ -2652,7 +2649,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                 .entry(slug.clone())
                 .or_default()
                 .insert(project_id.clone());
-            // Pitfall 10 (08-RESEARCH.md §Pitfall 10): if the user is still in
+            // If the user is still in
             // the ModBrowser for this instance, walk results and stamp
             // already_installed = true on every hit matching project_id.
             if let ActiveView::ModBrowser(SearchBrowser {
@@ -2933,12 +2930,12 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![Effect::KillProcess { slug }]
         }
 
-        // ── Phase 9 (CurseForge Integration) -- pure update() arms ──
+        // ── CurseForge Integration -- pure update() arms ──
         // All arms below mutate AppState and (optionally) emit Effects. NO arm
-        // performs HTTP, file I/O, or task spawning -- those live in 09-07 run.rs.
-        // Mirrors Phase 8's modrinth arms 1:1 (CfBrowser ≡ ModBrowser, etc.).
+        // performs HTTP, file I/O, or task spawning -- those live in run.rs.
+        // Mirrors the modrinth arms 1:1 (CfBrowser ≡ ModBrowser, etc.).
         Action::OpenCfBrowser { slug } => {
-            // Pitfall 1 (09-RESEARCH.md §"Keybind guard"): F is silently disabled
+            // F is silently disabled
             // when no CurseForge API key was resolved at startup. Tested by
             // `test_cf_open_no_op_when_api_key_absent`.
             if !state.cf_api_key_present {
@@ -3076,7 +3073,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             // Single-mutation-point invariant for `JobKey::Mod` jobs (remove site #1).
             state.jobs.finish(&JobKey::Mod(slug.clone()));
             // If user is still on the file picker for this slug, return to the
-            // instance list (matches Phase 8 install-completed UX).
+            // instance list (matches Modrinth install-completed UX).
             if let ActiveView::CfFilePickerModal { slug: cur_slug, .. } = &state.active_view {
                 if *cur_slug == slug {
                     state.active_view = ActiveView::default();
@@ -3109,7 +3106,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
 
-        // ── Phase 10 (Modpack Import) ──
+        // ── Modpack Import ──
         Action::OpenModpackImport => {
             state.active_view = ActiveView::ModpackImportPathInput {
                 buffer: String::new(),
@@ -3273,7 +3270,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
 
-        // ── Phase 11 (11-04): Pack browser + installed list + drop-path ───────
+        // ── Pack browser + installed list + drop-path ───
         Action::OpenPackBrowser { slug, kind } => {
             vec![
                 show_pack_browser(state, slug.clone(), kind),
@@ -3730,7 +3727,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
 
         Action::PackToggleFailed { slug, kind, error } => {
-            // GAP-11-B: surface silent toggle failures so the user sees what went wrong.
+            // Surface silent toggle failures so the user sees what went wrong.
             if let ActiveView::InstalledPacksList {
                 slug: cur_slug,
                 kind: cur_kind,
@@ -3776,7 +3773,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             version,
         } => {
             // Hand off to the existing install effect (run.rs:1891). This arm
-            // is the second hop of the GAP-11-A wiring chain -- the auto-pick
+            // is the second hop of the pack install chain -- the auto-pick
             // happens in the `Effect::FetchPackVersions` handler in run.rs.
             vec![Effect::InstallPackFromModrinth {
                 slug,
@@ -4245,7 +4242,7 @@ mod tests {
         ));
     }
 
-    // ── Phase 6: Loader picker tests ──────────────────────────────────────────
+    // ── Loader picker tests ──────────────────────────────────────────
 
     fn fab_versions(n: usize) -> Vec<LoaderVersionEntry> {
         (0..n)
@@ -4427,7 +4424,7 @@ mod tests {
         ));
     }
 
-    /// Phase 6 UAT Check 5 regression pin: when an instance has Fabric installed
+    /// Regression pin: when an instance has Fabric installed
     /// and the user picks a Quilt version, the LoaderSwitchConfirm must surface
     /// `type_switch: true` so the red WARNING line renders. Prior bug: the
     /// version-picker plumbed `current_version` was filtered by target kind, so
@@ -4464,7 +4461,7 @@ mod tests {
                 ..
             } => {
                 assert!(*type_switch,
-                    "cross-kind switch (Fabric → Quilt) MUST set type_switch: true so the red WARNING line renders (UAT Check 5)");
+                    "cross-kind switch (Fabric → Quilt) MUST set type_switch: true so the red WARNING line renders");
                 assert_eq!(from_loader.as_deref(), Some("fabric:0.16.9"),
                     "from_loader must reflect the actually-installed loader, not the target-kind filter");
                 assert!(
@@ -4658,7 +4655,7 @@ mod tests {
 
     #[test]
     fn test_loader_versions_visible_indices_quilt_shows_all_when_filter_on() {
-        // Open Question 3 lock: Quilt always shows all versions; UI suffix renders (beta)
+        // Quilt always shows all versions; UI suffix renders (beta)
         let versions = vec![
             LoaderVersionEntry {
                 version: "0.30.0-beta.7".into(),
@@ -4672,11 +4669,7 @@ mod tests {
             },
         ];
         let visible = loader_versions_visible_indices(&versions, LoaderType::Quilt, true, "");
-        assert_eq!(
-            visible,
-            vec![0, 1],
-            "Quilt always shows all (per UI-SPEC Open Q3)"
-        );
+        assert_eq!(visible, vec![0, 1], "Quilt always shows all");
     }
 
     #[test]
@@ -4762,7 +4755,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------------
-    // GAP-8-F (08.1-05): Modrinth search-failure dispatch.
+    // Modrinth search-failure dispatch.
     //
     // When Effect::SearchModrinth's Err arm fires, the action chain must transition
     // ModBrowser fetch_state to Error(message) -- NOT to Ready with empty hits, which
@@ -4824,7 +4817,7 @@ mod tests {
     }
 
     // ------------------------------------------------------------------------
-    // GAP-11-A (11-06): Pack browser Enter-key install wiring.
+    // Pack browser Enter-key install wiring.
     //
     // The install dispatch chain has 3 hops:
     //   1. Action::PackBrowser(Activate) → Effect::FetchPackVersions
@@ -4895,7 +4888,7 @@ mod tests {
 
     #[test]
     fn test_install_pack_from_browser_shader_dispatches_fetch_versions() {
-        // Symmetric path for SPAK-02.
+        // Symmetric path.
         let mut state = pack_browser_state_with_one_hit("test-inst", "1.20.4", PackKind::Shader);
         let effects = update(&mut state, Action::PackBrowser(BrowserInput::Activate));
         assert_eq!(effects.len(), 1);

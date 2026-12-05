@@ -1,10 +1,9 @@
 //! CurseForge install-failed modal -- mirrors `mod_install_failed_modal.rs`
-//! plus the load-bearing `web_url` block per 09-RESEARCH.md §"downloadUrl
-//! null UX" lines 254-271.
+//! plus the load-bearing `web_url` block for downloadUrl-null files.
 //!
-//! When `web_url.is_some()` the modal renders the RESEARCH-specified copy
+//! When `web_url.is_some()` the modal renders the restricted-download copy
 //! (BOLD headline + body explanation + "Open in browser:" line + URL line).
-//! When `web_url.is_none()` the modal falls back to the Phase 8 generic
+//! When `web_url.is_none()` the modal falls back to the Modrinth generic
 //! "Failed to install ..." headline.
 
 use ratatui::crossterm::event::{Event as CtEvent, KeyCode, KeyEvent};
@@ -59,7 +58,7 @@ pub fn render_cf_install_failed_modal(f: &mut Frame, area: Rect, state: &AppStat
 
     // The split layout adapts to whether web_url is present:
     //  - With web_url:    Length(3) headline / Length(1) divider / Length(2) link block / Min(1) body
-    //  - Without web_url: Length(3) headline / Min(1) body  (Phase 8 shape)
+    //  - Without web_url: Length(3) headline / Min(1) body  (Modrinth shape)
     let constraints: Vec<Constraint> = if web_url.is_some() {
         vec![
             Constraint::Length(3),
@@ -77,10 +76,10 @@ pub fn render_cf_install_failed_modal(f: &mut Frame, area: Rect, state: &AppStat
 
     // ---- Headline (BOLD) ----
     let headline = if web_url.is_some() {
-        // RESEARCH-specified copy for the FileNotDownloadable case.
+        // Restricted-download copy for the FileNotDownloadable case.
         format!("Cannot download \"{mod_title}\" from CurseForge.")
     } else {
-        // Phase 8-style headline for non-restricted errors.
+        // Generic headline for non-restricted errors.
         format!("Failed to install {mod_title} {file_label}: {error_message}")
     };
     let head_p = Paragraph::new(headline)

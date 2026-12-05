@@ -1,6 +1,6 @@
 //! Pack drop-from-path modal -- text-entry for a local .zip file path.
 //!
-//! Cloned-and-parameterised from `modpack_import_path_modal.rs` per Phase 11 plan 04.
+//! Cloned-and-parameterised from `modpack_import_path_modal.rs`.
 //! Title adapts by PackKind:
 //!  - Resource: "Add Resource Pack (Enter / Esc)"
 //!  - Shader:   "Add Shader Pack (Enter / Esc)"

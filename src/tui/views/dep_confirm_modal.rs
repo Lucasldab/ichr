@@ -1,6 +1,5 @@
 //! Dep-confirm modal -- listing required/optional/incompatible deps before install.
 //!
-//! Source: 08-UI-SPEC.md §"Dependency-Confirm Modal" lines 277-323.
 //! Mirrors `loader_switch_confirm.rs` (centered confirm with optional Red+BOLD
 //! warning) and `launch_failed_modal.rs` (header/body Length(3)/Min(1) split).
 
@@ -39,7 +38,7 @@ pub fn render_dep_confirm_modal(f: &mut Frame, area: Rect, state: &AppState) {
         .fg(palette.error.to_color())
         .add_modifier(Modifier::BOLD);
 
-    // ---- Modal centering: 70 × 20 cap (UI-SPEC line 295) ----
+    // ---- Modal centering: 70 × 20 cap ----
     let w = area.width.min(70);
     let h = area.height.min(20);
     let x = area.x + (area.width.saturating_sub(w)) / 2;
@@ -63,7 +62,7 @@ pub fn render_dep_confirm_modal(f: &mut Frame, area: Rect, state: &AppState) {
         height: rect.height.saturating_sub(2),
     };
 
-    // Vertical chunks per UI-SPEC §"Dependency-Confirm Modal" Layout (lines 305-312):
+    // Vertical chunks:
     //   Length(1) headline / Length(1) blank / Min(2) deps / Length(1) summary
     //   / Length(1) divider / Length(1) footer.
     // (Header is rendered by the outer block title; we drop the Length(3) header
@@ -80,8 +79,8 @@ pub fn render_dep_confirm_modal(f: &mut Frame, area: Rect, state: &AppState) {
         ])
         .split(inner);
 
-    // ---- Headline (UI-SPEC lines 652-653) ----
-    // Filter `embedded` deps out before counting (UI-SPEC line 657: "embedded
+    // ---- Headline ----
+    // Filter `embedded` deps out before counting ("embedded
     // hidden by default; not rendered").
     let visible_deps: Vec<&ResolvedDep> = deps
         .iter()
@@ -101,7 +100,7 @@ pub fn render_dep_confirm_modal(f: &mut Frame, area: Rect, state: &AppState) {
     )));
     f.render_widget(headline_para, chunks[0]);
 
-    // ---- Dep list (UI-SPEC lines 654-658) ----
+    // ---- Dep list ----
     let dep_lines: Vec<Line> = visible_deps
         .iter()
         .map(|d| {
@@ -133,14 +132,14 @@ pub fn render_dep_confirm_modal(f: &mut Frame, area: Rect, state: &AppState) {
         })
         .collect();
     let deps_para = Paragraph::new(if dep_lines.is_empty() {
-        // 0-deps fallthrough (UI-SPEC line 314): nothing to render in the body.
+        // 0-deps fallthrough: nothing to render in the body.
         vec![Line::raw("")]
     } else {
         dep_lines
     });
     f.render_widget(deps_para, chunks[2]);
 
-    // ---- Summary (UI-SPEC line 659) ----
+    // ---- Summary ----
     let file_word = if *total_files == 1 { "file" } else { "files" };
     let summary_text = format!(
         "Total: {total_files} {file_word} to download (~{})",
@@ -149,7 +148,7 @@ pub fn render_dep_confirm_modal(f: &mut Frame, area: Rect, state: &AppState) {
     let summary_para = Paragraph::new(summary_text);
     f.render_widget(summary_para, chunks[3]);
 
-    // ---- Conflict warning (UI-SPEC lines 660, 321-323) OR divider ----
+    // ---- Conflict warning OR divider ----
     if *has_conflict {
         // Find the first incompatible dep for the warning copy.
         let conflict_name = deps
@@ -169,7 +168,7 @@ pub fn render_dep_confirm_modal(f: &mut Frame, area: Rect, state: &AppState) {
         f.render_widget(divider, chunks[4]);
     }
 
-    // ---- Footer hint (UI-SPEC lines 661-662) ----
+    // ---- Footer hint ----
     let footer_text = if *has_conflict {
         "Esc cancel -- resolve conflict first"
     } else {
@@ -179,7 +178,7 @@ pub fn render_dep_confirm_modal(f: &mut Frame, area: Rect, state: &AppState) {
     f.render_widget(footer, chunks[5]);
 }
 
-/// Format bytes as `{whole}.{tenths} {KB|MB|GB}` per UI-SPEC line 687.
+/// Format bytes as `{whole}.{tenths} {KB|MB|GB}`.
 fn format_bytes(bytes: u64) -> String {
     const KB: u64 = 1024;
     const MB: u64 = KB * 1024;
@@ -215,7 +214,7 @@ pub fn map_dep_confirm_event(ev: CtEvent, state: &AppState) -> Option<Action> {
             code: KeyCode::Char('Y'),
             ..
         }) => {
-            // y is a no-op when there is a conflict (UI-SPEC line 596).
+            // y is a no-op when there is a conflict.
             if has_conflict {
                 Some(Action::CancelModInstall)
             } else {

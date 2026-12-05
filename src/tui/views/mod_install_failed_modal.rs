@@ -1,6 +1,5 @@
 //! Mod install failure modal -- mirrors `loader_install_failed_modal.rs`.
 //!
-//! Source: 08-UI-SPEC.md §"Mod Install Failed Modal" lines 386-401.
 //! Esc dispatches `Action::DismissModInstallFailed`; the update() arm uses
 //! `return_to` to jump back to ModBrowser or InstalledModsList.
 
@@ -26,7 +25,7 @@ pub fn render_mod_install_failed_modal(f: &mut Frame, area: Rect, state: &AppSta
         return;
     };
 
-    // 80 × 20 cap (UI-SPEC line 387).
+    // 80 × 20 cap.
     let w = area.width.min(80);
     let h = area.height.min(20);
     let x = area.x + (area.width.saturating_sub(w)) / 2;
@@ -54,7 +53,7 @@ pub fn render_mod_install_failed_modal(f: &mut Frame, area: Rect, state: &AppSta
         .constraints([Constraint::Length(3), Constraint::Min(1)])
         .split(inner);
 
-    // UI-SPEC line 674 / line 392: BOLD headline.
+    // BOLD headline.
     let headline = format!("Failed to install {mod_title} {version_label}: {error}");
     let err_p = Paragraph::new(headline)
         .style(Style::default().add_modifier(Modifier::BOLD))

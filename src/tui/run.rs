@@ -23,7 +23,7 @@ use crate::services::list_instances;
 use crate::tui::jobs::JobKey;
 
 /// Apply the version filter + case-insensitive substring search. Always
-/// excludes `old_beta` and `old_alpha` -- those are out of Phase 2 scope per
+/// excludes `old_beta` and `old_alpha` -- those are out of scope per
 /// ROADMAP "Out of Scope".
 pub fn filter_version_list<'a>(
     versions: &'a [VersionEntry],
@@ -53,7 +53,7 @@ pub fn filter_version_list<'a>(
 /// Consumes the terminal; callers must call `tui::restore_terminal` after
 /// this returns (whether Ok or Err).
 ///
-/// `image_picker` is the Phase 13 image-protocol picker built in
+/// `image_picker` is the image-protocol picker built in
 /// `tui::init_terminal`. `None` means the terminal didn't respond to the
 /// protocol query (or returned `Halfblocks`, which Spike 001 verified is
 /// unusable at row sizes); callers downstream check `state.icon_rendering_enabled`
@@ -69,17 +69,17 @@ pub async fn run(
     let (action_tx, mut action_rx) = mpsc::channel::<Action>(256);
     let effects = EffectRunner::new(Services::new(paths.clone())?, action_tx.clone());
 
-    // Phase 9 (09-07): seed AppState with the CurseForge api-key flag so the
+    // Seed AppState with the CurseForge api-key flag so the
     // F keybind can no-op silently and instance_list can render the title hint.
     // Use struct-update syntax to satisfy clippy::field_reassign_with_default
-    // (Phase 1 precedent -- same pattern as arch/os).
+    // (same pattern as arch/os).
     //
     // User config: load `<config_dir>/config.toml` once at startup. Missing
     // file or parse errors fall back to defaults (see `config::Config::load`).
     let config = std::sync::Arc::new(crate::config::Config::load(
         &paths.config_dir.join("config.toml"),
     ));
-    // Phase 13: derive the icon-rendering toggle from the detected
+    // Derive the icon-rendering toggle from the detected
     // protocol. Predicate lives in `icons::rendering_enabled` so the
     // halfblocks-rejection rule stays unit-testable (Spike 001 verdict).
     let icon_rendering_enabled = crate::icons::rendering_enabled(image_picker.as_ref());
@@ -231,7 +231,7 @@ fn map_event(ev: CtEvent, state: &AppState) -> Option<Action> {
         ActiveView::JavaPickerModal { .. } => {
             super::views::java_picker_modal::map_java_picker_event(ev)
         }
-        // Phase 6: loader modals -- event mappers wired in 06-08.
+        // Loader modals -- event mappers wired in run.rs.
         ActiveView::LoaderPickerModal { .. } => {
             super::views::loader_picker_modal::map_loader_picker_event(ev)
         }
@@ -284,7 +284,7 @@ fn map_event(ev: CtEvent, state: &AppState) -> Option<Action> {
         ActiveView::CfInstallFailedModal { .. } => {
             super::views::cf_install_failed_modal::map_cf_install_failed_event(ev)
         }
-        // Phase 11 (11-04): pack browser + installed packs list + drop-path + confirm.
+        // Pack browser + installed packs list + drop-path + confirm.
         ActiveView::PackBrowser { .. } => {
             super::views::pack_browser::map_pack_browser_event(ev, state)
         }
@@ -329,7 +329,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
                 let running = state.jobs.is_running(&JobKey::Launch(slug.clone()));
                 if kb.matches(ActionKey::LaunchInstance, &kev) {
                     return if running {
-                        // T-03-05-01 belt-and-suspenders: ignore launch
+                        // Belt-and-suspenders: ignore launch
                         // attempts on a running instance.
                         None
                     } else {
@@ -353,7 +353,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
                     };
                 }
                 if kb.matches(ActionKey::OpenModBrowser, &kev) {
-                    // Pitfall 8 (08-RESEARCH.md): silent no-op while a mod
+                    // Silent no-op while a mod
                     // install is in flight.
                     return if state.jobs.is_running(&JobKey::Mod(slug.clone())) {
                         None
@@ -365,7 +365,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
                     return Some(Action::OpenInstalledMods { slug });
                 }
                 if kb.matches(ActionKey::OpenCfBrowser, &kev) {
-                    // Pitfall 1 + 8 inheritance.
+                    // Same guards as the Modrinth path.
                     return if state.cf_api_key_present
                         && !state.jobs.is_running(&JobKey::Mod(slug.clone()))
                     {
@@ -604,7 +604,7 @@ fn map_name_input_event(ev: CtEvent, state: &AppState) -> Option<Action> {
             modifiers,
             ..
         }) if !modifiers.contains(KeyModifiers::CONTROL) => Some(Action::TypeName(c)),
-        // Bracketed-paste payload (08.1-04 / GAP-8-C): the terminal delivers
+        // Bracketed-paste payload: the terminal delivers
         // pasted text as a single `Event::Paste(String)` when bracketed paste
         // is enabled at terminal init. Route the whole payload through one
         // action dispatch instead of a stream of synthetic key events.
@@ -739,7 +739,7 @@ mod tests {
         }
     }
 
-    /// GAP-8-C / 08.1-04: bracketed-paste payload from the terminal must map
+    /// bracketed-paste payload from the terminal must map
     /// to a single `PasteName` action carrying the whole pasted string.
     /// Mirrors the mod_browser / cf_browser paste-event tests for consistency.
     #[test]

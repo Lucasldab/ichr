@@ -1,14 +1,11 @@
 //! CurseForge file picker modal -- centered list of available files for one mod.
 //!
-//! Source: 09-RESEARCH.md §"TUI Integration Plumbing" + 09-PATTERNS.md
-//! §`src/tui/views/cf_file_picker_modal.rs` (deltas off `mod_version_picker_modal.rs`).
-//!
-//! Differences from Phase 8 ModVersionPickerModal:
+//! Differences from the Modrinth ModVersionPickerModal:
 //!  - Wire types are CurseForge (`CurseForgeFileEntry`).
 //!  - Row label uses `release_type` integer enum (1=release, 2=beta, 3=alpha)
 //!    rather than Modrinth's `channel` string.
 //!  - "← latest" suffix derived in-view: first row whose `release_type == 1`.
-//!  - Footer hint omits dep-resolution language (Phase 9 v1 has no auto-deps).
+//!  - Footer hint omits dep-resolution language (no auto-deps).
 
 use ratatui::crossterm::event::{Event as CtEvent, KeyCode, KeyEvent};
 use ratatui::layout::{Constraint, Direction, Layout, Rect};

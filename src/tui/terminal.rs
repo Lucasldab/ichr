@@ -2,7 +2,6 @@
 //!
 //! Guarantee: if the process panics, the terminal is restored BEFORE the
 //! default panic handler runs, so the user's shell remains usable.
-//! See PITFALLS.md Pitfall 1 (terminal left in raw mode after panic).
 
 use std::io::{stdout, Stdout};
 
@@ -18,7 +17,7 @@ use ratatui_image::picker::Picker;
 /// Canonical `Terminal` type used throughout the TUI layer.
 pub type Tui = Terminal<CrosstermBackend<Stdout>>;
 
-/// Install the panic hook, run image-protocol detection (Phase 13),
+/// Install the panic hook, run image-protocol detection,
 /// enter the alternate screen, enable raw mode, enable bracketed paste,
 /// and return the ratatui `Terminal` plus the detected picker.
 ///
@@ -36,7 +35,7 @@ pub type Tui = Terminal<CrosstermBackend<Stdout>>;
 /// Bracketed paste (DECSET `?2004h`) is enabled so that pasted text arrives
 /// as a single `Event::Paste(String)` instead of a stream of synthetic key
 /// events. Terminals without bracketed-paste support fall through to the
-/// per-character `KeyEvent` path. See GAP-8-C / 08.1-04.
+/// per-character `KeyEvent` path.
 pub fn init() -> std::io::Result<(Tui, Option<Picker>)> {
     install_panic_hook();
     // Probe the terminal for image-protocol support BEFORE flipping raw

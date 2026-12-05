@@ -1,6 +1,6 @@
 //! Installed packs list -- full-screen table of resource or shader packs for an instance.
 //!
-//! Cloned-and-parameterised from `installed_mods_list.rs` per Phase 11 plan 04.
+//! Cloned-and-parameterised from `installed_mods_list.rs`.
 //!
 //! D-LOCK:
 //!  - Tab → InstalledPacksCycleKind (Mod→Resource→Shader→Mod cycle).

@@ -108,7 +108,7 @@ mod tests {
 
     #[test]
     fn test_y_is_unbound_in_picker() {
-        // y/Y are NOT bound in the picker (UI-SPEC §Keybind Contract).
+        // y/Y are NOT bound in the picker.
         assert!(map_loader_picker_event(key(KeyCode::Char('y'))).is_none());
         assert!(map_loader_picker_event(key(KeyCode::Char('Y'))).is_none());
     }

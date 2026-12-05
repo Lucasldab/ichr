@@ -8,7 +8,7 @@ use ichr::tui::browser::{BrowserInput, SearchBrowser};
 use ichr::tui::jobs::{JobKey, JobKind};
 use ichr::tui::{update, Action, ActiveView, AppState, CreateStep, Effect, VersionFilter};
 
-// ---- Phase 1 tests (preserved) ---------------------------------------------
+// ---- Core tests ---------------------------------------------
 
 #[test]
 fn quit_action_sets_should_quit_and_emits_quit_effect() {
@@ -81,7 +81,7 @@ fn tick_action_does_not_mutate_state() {
     assert!(effects.is_empty());
 }
 
-// ---- Phase 2 tests (Task 2-07-01b) -----------------------------------------
+// ---- tests -----------------------------------------
 
 #[test]
 fn test_open_create_modal_sets_active_view() {
@@ -249,7 +249,7 @@ fn test_type_search_appends_to_version_picker_search_field() {
     }
 }
 
-// ---- Phase 2 run.rs helper tests (Task 2-07-03) -----------------------------
+// ---- run.rs helper tests -----------------------------
 
 #[test]
 fn test_version_filter_includes_releases_and_excludes_old_beta() {
@@ -312,7 +312,7 @@ fn test_version_filter_includes_releases_and_excludes_old_beta() {
     assert_eq!(searched[0].id, "1.21.4");
 }
 
-// ---- Phase 2 view smoke tests (Task 2-07-02) --------------------------------
+// ---- view smoke tests --------------------------------
 
 #[test]
 fn test_view_renders_empty_state_without_crash() {
@@ -393,7 +393,7 @@ fn test_view_dispatches_without_panic() {
     terminal.draw(|f| ichr::tui::view::view(&state, f)).unwrap();
 }
 
-// ---- INST-06 group-assign smoke tests (Task 2-09-01) ------------------------
+// ---- group-assign smoke tests ------------------------
 
 use ichr::domain::InstanceManifest;
 
@@ -494,7 +494,7 @@ fn test_group_cancel_does_not_emit_effect() {
     assert!(matches!(state.active_view, ActiveView::InstanceList { .. }));
 }
 
-// ---- Phase 3 launch / stop / modal smoke tests (Task 03-05-02) --------------
+// ---- launch / stop / modal tests --------------
 
 use tokio_util::sync::CancellationToken;
 
@@ -665,7 +665,7 @@ fn test_d_on_running_is_noop() {
     );
 }
 
-// ---- Phase 4 account management smoke tests (Task 04-09-03) -----------------
+// ---- account management tests -----------------
 
 use ichr::auth::{Account, AuthContext, StorageBackend};
 use ichr::tui::run::map_event_pub;
@@ -813,7 +813,7 @@ fn test_accounts_loaded_sets_active_id() {
     assert_eq!(state.active_account_id.as_deref(), Some("A"));
 }
 
-// ---- Phase 5 Java picker smoke tests (Task 05-08-01) ------------------------
+// ---- Java picker tests ------------------------
 
 use ichr::java::detect::SystemJava;
 use ichr::java::types::JavaRuntimeId;
@@ -1046,7 +1046,7 @@ fn test_move_selection_in_accounts_list() {
 }
 
 // ========================================================================
-// Phase 6: Loader picker / install / switch
+// Loader picker / install / switch
 // ========================================================================
 
 use ichr::loader::types::LoaderType;
@@ -1265,7 +1265,7 @@ fn test_cancel_loader_install_cancels_token_and_returns_to_list() {
 }
 
 // ========================================================================
-// Phase 8 (08-07): Modrinth state machine -- 15 transition tests
+// Modrinth state machine -- 15 transition tests
 // ========================================================================
 
 use ichr::mods::types::{
@@ -1276,7 +1276,7 @@ use ichr::mods::types::{
 use ichr::tui::app::ModInstallFailedReturnTo;
 
 /// Like `state_with_one_instance`, but returns an instance with no loader
-/// (None). Same shape as Phase 6's helper; named distinctly so future
+/// (None). Same shape as the loader helper; named distinctly so future
 /// loader-bearing helpers can coexist.
 fn make_state_with_one_instance(slug: &str, mc: &str) -> AppState {
     let mut s = AppState::default();
@@ -1370,7 +1370,6 @@ fn test_open_mod_browser_emits_search_effect_and_sets_active_view() {
 
 #[test]
 fn test_open_mod_browser_blocked_when_install_in_flight() {
-    // Pitfall 8 -- T-08-07-01.
     let mut state = make_state_with_one_instance("foo", "1.20.4");
     state
         .jobs
@@ -1524,7 +1523,6 @@ fn test_dep_confirm_y_emits_install_effect_when_no_conflict() {
 
 #[test]
 fn test_dep_confirm_y_blocked_when_has_conflict() {
-    // T-08-07-04 mitigation.
     let mut state = make_state_with_one_instance("foo", "1.20.4");
     state.active_view = ActiveView::DepConfirmModal {
         slug: "foo".into(),
@@ -1556,7 +1554,6 @@ fn test_dep_confirm_y_blocked_when_has_conflict() {
 
 #[test]
 fn test_mod_installed_stamps_already_installed_in_browser_results() {
-    // Pitfall 10 -- T-08-07-02.
     let mut state = make_state_with_one_instance("foo", "1.20.4");
     state.active_view = ActiveView::ModBrowser(SearchBrowser {
         results: vec![hit("P1", "sodium"), hit("P2", "iris")],
@@ -1666,7 +1663,7 @@ fn test_close_installed_mods_returns_to_instance_list() {
 
 #[test]
 fn test_toggle_mod_enabled_emits_correct_effect() {
-    // Per /gsd-check-plans Issue 5 -- MOD-06 integration coverage.
+    // integration coverage.
     let mut state = make_state_with_one_instance("foo", "1.20.4");
     state.active_view = ActiveView::InstalledModsList {
         slug: "foo".into(),
@@ -1693,7 +1690,7 @@ fn test_toggle_mod_enabled_emits_correct_effect() {
 
 #[test]
 fn test_toggle_mc_filter_cycles_state_and_re_emits_search() {
-    // Per /gsd-check-plans Issue 9 -- MOD-01 filter coverage.
+    // filter coverage.
     let mut state = make_state_with_one_instance("foo", "1.20.4");
     state.active_view = ActiveView::ModBrowser(SearchBrowser {
         fetch_state: ModBrowserFetchState::Ready,
@@ -1732,7 +1729,7 @@ fn test_toggle_mc_filter_cycles_state_and_re_emits_search() {
 }
 
 // ========================================================================
-// Phase 8 (08-08): keymap → action wiring tests for the M/m keybinds and
+// Keymap → action wiring tests for the M/m keybinds and
 // the mod_browser j/k disambiguation.
 // ========================================================================
 
@@ -1760,7 +1757,7 @@ fn test_uppercase_M_on_instance_list_emits_open_mod_browser() {
 #[test]
 #[allow(non_snake_case)]
 fn test_uppercase_M_on_instance_list_blocked_when_install_in_flight() {
-    // Pitfall 8 (defense in depth at the keymap layer).
+    // Guard (defense in depth at the keymap layer).
     let mut state = instance_list_state_with("alpha", "1.20.4");
     state
         .jobs
@@ -1857,7 +1854,7 @@ fn test_mod_browser_arrows_always_navigate_even_with_search() {
 }
 
 // ========================================================================
-// Phase 9 (09-06): CurseForge state machine -- 12 tui_smoke tests
+// CurseForge state machine -- 12 tui_smoke tests
 // ========================================================================
 
 use ichr::mods::curseforge::types::{
@@ -1902,7 +1899,7 @@ fn cf_project_detail(id: u64, slug: &str) -> CurseForgeProjectDetail {
 }
 
 /// Build a minimal `CurseForgeFileEntry` for tests. `dl` is the (nullable)
-/// downloadUrl -- None mirrors the FileNotDownloadable wire shape (MOD-04).
+/// downloadUrl -- None mirrors the FileNotDownloadable wire shape.
 fn cf_file_entry(id: u64, fname: &str, dl: Option<String>) -> CurseForgeFileEntry {
     CurseForgeFileEntry {
         id,
@@ -1923,7 +1920,7 @@ fn cf_file_entry(id: u64, fname: &str, dl: Option<String>) -> CurseForgeFileEntr
 
 #[test]
 fn test_cf_open_no_op_when_api_key_absent() {
-    // Pitfall 1 -- F is silently disabled when no API key is configured.
+    // F is silently disabled when no API key is configured.
     let mut s = cf_state(false);
     let effects = update(&mut s, Action::OpenCfBrowser { slug: "x".into() });
     assert!(
@@ -1951,7 +1948,7 @@ fn test_cf_open_transitions_to_cf_browser_when_api_key_present() {
 
 #[test]
 fn test_cf_open_blocked_while_install_in_flight_on_same_instance() {
-    // Pitfall 8 inheritance from Phase 8 -- running_mod_jobs is the
+    // running_mod_jobs is the
     // source-agnostic per-instance install lock.
     let mut s = cf_state(true);
     s.jobs
@@ -2038,9 +2035,9 @@ fn test_cf_browser_open_detail_emits_fetch_cf_mod_effect() {
 
 #[test]
 fn test_cf_browser_detail_loaded_chains_to_list_cf_files_effect() {
-    // Phase 8-mirror Action ping-pong: half 2.
+    // Modrinth-mirror Action ping-pong: half 2.
     // CfBrowserDetailLoaded MUST automatically chain to ListCfFiles --
-    // mirrors Phase 8 ModDetailLoaded -> ModVersionsLoaded pattern.
+    // mirrors Modrinth ModDetailLoaded -> ModVersionsLoaded pattern.
     let mut s = cf_state(true);
     let _ = update(&mut s, Action::OpenCfBrowser { slug: "x".into() });
     let detail = cf_project_detail(12345, "sodium");
@@ -2081,7 +2078,7 @@ fn test_cf_file_picker_confirm_emits_install_cf_mod_effect_when_no_install_in_fl
 
 #[test]
 fn test_cf_file_picker_confirm_blocked_while_install_in_flight() {
-    // Pitfall 8 guard -- even with an open file picker, install-in-flight on
+    // In-flight guard -- even with an open file picker, install-in-flight on
     // the same instance must silently no-op.
     let mut s = cf_state(true);
     s.jobs
@@ -2103,7 +2100,7 @@ fn test_cf_file_picker_confirm_blocked_while_install_in_flight() {
 
 #[test]
 fn test_cf_mod_install_failed_transitions_to_modal_with_web_url() {
-    // MOD-04 success criterion 3 -- FileNotDownloadable carries web_url,
+    // FileNotDownloadable carries web_url,
     // and the modal renders the link.
     let mut s = cf_state(true);
     let url = "https://www.curseforge.com/minecraft/mc-mods/wonderful-world-mod/files/4567890"
@@ -2181,7 +2178,7 @@ fn test_cf_mod_install_started_inserts_running_mod_job_and_cf_mod_installed_remo
 }
 
 // ========================================================================
-// Phase 7 Plan 05 (07-05): Forge/NeoForge TUI integration smoke tests
+// Forge/NeoForge TUI integration smoke tests
 // ========================================================================
 
 /// Render `state` into an 80×height buffer and return the concatenated cell
@@ -2310,7 +2307,7 @@ fn test_version_picker_empty_state_neoforge_below_1201() {
 }
 
 // ========================================================================
-// Phase 10: Modpack Import TUI integration (Plan 10-06)
+// Modpack Import TUI integration
 // 13 tui_smoke tests covering keybind, modal flow, progress dispatch, cancel
 // cleanup, failure modal dismiss.
 // ========================================================================
@@ -2695,7 +2692,7 @@ fn test_modpack_import_cancelled_clears_running_imports_and_returns_to_instance_
     );
 }
 
-// ── Phase 11 (11-04): Pack browser + installed list + D-LOCK keybind tests ──
+// ── Pack browser + installed list + D-LOCK keybind tests ──
 
 use ichr::packs::kind::PackKind;
 
@@ -2871,7 +2868,7 @@ fn test_lowercase_s_running_still_stops_instance() {
 
 #[test]
 fn test_lowercase_s_not_running_is_no_op() {
-    // lowercase 's' on non-running instance = no-op (pre-existing Phase 3 behavior).
+    // lowercase 's' on non-running instance = no-op (pre-existing launch behavior).
     use ichr::tui::run::map_event_pub;
     use ratatui::crossterm::event::{Event as CtEvent, KeyCode, KeyEvent, KeyModifiers};
 
@@ -2982,7 +2979,7 @@ fn test_pack_drop_path_cancel_returns_to_browser() {
 
 #[test]
 fn test_lowercase_m_enters_installed_mods() {
-    // `m` on InstanceList → InstalledModsList (existing Phase 8 behavior, NOT InstalledPacksList).
+    // `m` on InstanceList → InstalledModsList (existing mod-list behavior, NOT InstalledPacksList).
     use ichr::tui::run::map_event_pub;
     use ratatui::crossterm::event::{Event as CtEvent, KeyCode, KeyEvent, KeyModifiers};
 

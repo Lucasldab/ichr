@@ -53,9 +53,9 @@ pub fn render_instance_list(f: &mut Frame, area: Rect, state: &AppState) {
             ])
         })
         .collect();
-    // Phase 9 (09-07): F keybind opens the CurseForge browser. Title shows the
+    // F keybind opens the CurseForge browser. Title shows the
     // disabled hint `(no API key)` when no CurseForge API key was resolved at
-    // startup -- matches the Phase 6 `L (running)` DIM disabled-feature pattern.
+    // startup -- matches the `L (running)` DIM disabled-feature pattern.
     let title = if state.cf_api_key_present {
         "Instances (c/r/x/d/g/Enter/s/A/L/M/m/F)"
     } else {

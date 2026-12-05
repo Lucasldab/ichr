@@ -1,4 +1,4 @@
-//! AUTH-02 failure modal. Shows the XSTS-mapped reason string +
+//! Auth failure modal. Shows the XSTS-mapped reason string +
 //! Esc-to-dismiss hint.
 
 use ratatui::layout::{Constraint, Layout, Rect};

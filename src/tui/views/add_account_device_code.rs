@@ -1,4 +1,4 @@
-//! AUTH-01 device-code modal. Displays user_code + verification_uri +
+//! Device-code modal. Displays user_code + verification_uri +
 //! countdown + current stage. `Esc` cancels.
 
 use std::time::Instant;

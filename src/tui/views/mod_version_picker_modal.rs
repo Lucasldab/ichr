@@ -1,8 +1,7 @@
 //! Mod version picker modal -- centered list of available versions for one mod.
 //!
-//! Source: 08-UI-SPEC.md §"Mod Detail Action: Version Picker" lines 253-275.
 //! Mirrors `loader_version_picker_modal.rs` (analog), minus the
-//! filter_stable_only toggle and the in-modal search input -- UI-SPEC version
+//! filter_stable_only toggle and the in-modal search input -- this version
 //! picker is a static modal with no in-modal filtering.
 
 use ratatui::crossterm::event::{Event as CtEvent, KeyCode, KeyEvent};
@@ -50,7 +49,7 @@ pub fn render_mod_version_picker_modal(f: &mut Frame, area: Rect, state: &AppSta
 
     // ---- Version list ----
     let items: Vec<ListItem> = if versions.is_empty() {
-        // UI-SPEC line 651 -- empty/no-compatible-versions copy.
+        // empty/no-compatible-versions copy.
         vec![
             ListItem::new("No versions match MC + loader -- press Esc and adjust filters")
                 .style(dim_style),
@@ -63,7 +62,7 @@ pub fn render_mod_version_picker_modal(f: &mut Frame, area: Rect, state: &AppSta
                 let label = format!("{} ({})", v.version_label, v.channel);
                 let mut spans = vec![Span::raw(label)];
                 if v.is_latest_stable {
-                    // UI-SPEC line 650: "← latest" suffix on first stable row, DIM.
+                    // "← latest" suffix on first stable row, DIM.
                     spans.push(Span::styled("   ← latest".to_string(), dim_style));
                 }
                 let style = if i == *selected {

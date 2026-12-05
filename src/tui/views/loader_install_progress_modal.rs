@@ -3,7 +3,7 @@
 //! Mirrors `download_pane.rs` LineGauge pattern with the modal centering
 //! shape from `java_picker_modal.rs`.
 //!
-//! Phase 7 (D-02): renders a live log-tail Paragraph in a Min(1) chunk below the
+//! Renders a live log-tail Paragraph in a Min(1) chunk below the
 //! divider to surface installer subprocess output without clobbering the gauge.
 
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -65,7 +65,7 @@ pub fn render_loader_install_progress_modal(f: &mut Frame, area: Rect, state: &A
         Constraint::Length(1), // [4] step counter
         Constraint::Length(1), // [5] divider
         Constraint::Length(1), // [6] log-tail header
-        Constraint::Min(1),    // [7] log-tail Paragraph (Phase 7 D-02)
+        Constraint::Min(1),    // [7] log-tail Paragraph
         Constraint::Length(1), // [8] footer hint
     ])
     .split(inner);
@@ -108,13 +108,13 @@ pub fn render_loader_install_progress_modal(f: &mut Frame, area: Rect, state: &A
     let divider = Paragraph::new(div).style(Style::default().add_modifier(Modifier::DIM));
     f.render_widget(divider, chunks[5]);
 
-    // Row 6: log-tail header (Phase 7 D-02)
+    // Row 6: log-tail header
     let header = Paragraph::new("\u{2500} Installer output \u{2500}")
         .style(Style::default().add_modifier(Modifier::DIM));
     f.render_widget(header, chunks[6]);
 
     // Row 7: log_tail Paragraph -- ratatui's renderer escapes control sequences,
-    // so raw subprocess bytes cannot break out of the modal Rect (T-07-16).
+    // so raw subprocess bytes cannot break out of the modal Rect.
     let tail_p = Paragraph::new(log_tail.as_str())
         .style(Style::default().add_modifier(Modifier::DIM))
         .wrap(Wrap { trim: false });

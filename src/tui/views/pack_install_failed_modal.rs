@@ -1,6 +1,6 @@
 //! Pack install failure modal -- mirrors `mod_install_failed_modal.rs`.
 //!
-//! Phase 11 follow-up: previously `Action::PackInstallFailed` only emitted
+//! Previously `Action::PackInstallFailed` only emitted
 //! `tracing::warn!` and dropped the user back into the pack browser with
 //! no surface indication of why the install bailed (first hit: a Modrinth
 //! filename containing Minecraft formatting codes that the strict
@@ -33,7 +33,7 @@ pub fn render_pack_install_failed_modal(f: &mut Frame, area: Rect, state: &AppSt
         crate::packs::kind::PackKind::Shader => "shader pack",
     };
 
-    // 80 × 20 cap (mirrors mod modal's UI-SPEC §"Mod Install Failed Modal").
+    // 80 × 20 cap (mirrors the mod modal).
     let w = area.width.min(80);
     let h = area.height.min(20);
     let x = area.x + (area.width.saturating_sub(w)) / 2;

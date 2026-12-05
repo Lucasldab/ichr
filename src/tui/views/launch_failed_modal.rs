@@ -1,7 +1,7 @@
 //! Launch-failed modal -- surfaces AppError::LaunchFailed's `message`
 //! (the ring-buffer log tail from launcher::spawn) plus the error headline.
 //!
-//! Phase 3 v1 is non-scrollable. A scrollable log viewer is v2 (LOG-01).
+//! The modal is non-scrollable. A scrollable log viewer is v2.
 
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Modifier, Style};

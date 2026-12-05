@@ -1,6 +1,5 @@
 //! Installed mods list -- full-screen 4-column table of mods in an instance.
 //!
-//! Source: 08-UI-SPEC.md §"Installed Mods List" lines 326-365.
 //! Mirrors `instance_list.rs` (Table widget + REVERSED selection +
 //! block title with keybind hints).
 
@@ -29,7 +28,7 @@ pub fn render_installed_mods_list(f: &mut Frame, area: Rect, state: &AppState) {
         .add_modifier(Modifier::DIM);
 
     if mods.is_empty() {
-        // UI-SPEC line 365 -- empty-state copy, DIM, single line.
+        // empty-state copy, DIM, single line.
         let p = Paragraph::new("No mods installed -- press Esc and M to browse")
             .style(dim_style)
             .block(
@@ -43,8 +42,8 @@ pub fn render_installed_mods_list(f: &mut Frame, area: Rect, state: &AppState) {
     let rows: Vec<Row> = mods
         .iter()
         .map(|m| {
-            // Source cell -- short tags for body sources (Phase 9 09-07
-            // Pitfall 10 visual disambiguator: `[M]` Modrinth, `[CF]` CurseForge);
+            // Source cell -- short tags for body sources (visual
+            // disambiguator: `[M]` Modrinth, `[CF]` CurseForge);
             // DIM long-form for the rare manual/modpack paths.
             let (source_label, source_style) = match m.source {
                 ModSource::Modrinth => ("[M]", Style::default()),
@@ -79,7 +78,7 @@ pub fn render_installed_mods_list(f: &mut Frame, area: Rect, state: &AppState) {
         ],
     )
     .header(Row::new(vec!["Name", "Version", "Source", "State"]))
-    // REVERSED across the entire row when selected (UI-SPEC line 362).
+    // REVERSED across the entire row when selected.
     // Stateful render keeps the selected row in view even when the list
     // exceeds the viewport.
     .row_highlight_style(Style::default().bg(palette.selected_bg.to_color()))
@@ -105,7 +104,7 @@ pub fn map_installed_mods_list_event(ev: CtEvent) -> Option<Action> {
             code: KeyCode::Char('j'),
             ..
         }) => Some(Action::InstalledModsMove(1)),
-        // Phase 11 D-LOCK Tab switcher: Tab from InstalledMods cycles to Resource.
+        // Tab switcher: Tab from InstalledMods cycles to Resource.
         CtEvent::Key(KeyEvent {
             code: KeyCode::Tab, ..
         }) => Some(Action::InstalledPacksCycleKind),

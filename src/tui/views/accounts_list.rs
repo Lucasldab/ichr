@@ -1,4 +1,4 @@
-//! AUTH-06 accounts list view. Renders state.accounts as a table with
+//! Accounts list view. Renders state.accounts as a table with
 //! the active account marked. Empty state prompts for first add.
 
 use ratatui::layout::{Constraint, Layout, Rect};

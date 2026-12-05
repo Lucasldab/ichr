@@ -98,7 +98,7 @@ pub fn render_loader_version_picker_modal(f: &mut Frame, area: Rect, state: &App
     let visible: Vec<usize> =
         loader_versions_visible_indices(versions, *loader, *filter_stable_only, search);
 
-    // MC-incompatibility empty-state copy (D-05): show a precise message for
+    // MC-incompatibility empty-state copy: show a precise message for
     // Forge/NeoForge when the instance's MC version is below the supported floor.
     // Otherwise fall back to the generic "check network" message.
     let empty_msg: String = if visible.is_empty() {

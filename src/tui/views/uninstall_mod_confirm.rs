@@ -1,7 +1,6 @@
 //! Uninstall mod confirm -- inline overlay.
 //!
-//! Source: 08-UI-SPEC.md §"Uninstall Confirm" lines 404-419.
-//! Mirrors `delete_confirm.rs` BUT drops the Red text per UI-SPEC line 419
+//! Mirrors `delete_confirm.rs` BUT drops the Red text
 //! ("uninstalling a mod is reversible -- Red is reserved for type-switch
 //! warnings and incompatible-dep warnings only").
 
@@ -25,7 +24,7 @@ pub fn render_uninstall_mod_confirm(f: &mut Frame, area: Rect, state: &AppState)
         return;
     };
 
-    // Modal dimensions per UI-SPEC line 416: min(70, area.width) × 5.
+    // Modal dimensions: min(70, area.width) × 5.
     let w = area.width.min(70);
     let h = 5u16.min(area.height);
     let x = area.x + (area.width.saturating_sub(w)) / 2;
@@ -39,7 +38,7 @@ pub fn render_uninstall_mod_confirm(f: &mut Frame, area: Rect, state: &AppState)
 
     f.render_widget(Clear, modal_area);
 
-    // Body lines per UI-SPEC lines 411-413. NO Red anywhere -- body style only.
+    // Body lines. NO Red anywhere -- body style only.
     let lines = vec![
         Line::from(format!("Uninstall {display_name} from {slug}?")),
         Line::from("The mod file will be deleted from .minecraft/mods/."),
