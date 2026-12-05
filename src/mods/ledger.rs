@@ -4,11 +4,10 @@
 //!   toggle_enabled / uninstall / per_instance_lock.
 //! - All mutation operations atomically update BOTH the disk file (.jar
 //!   rename or removal) AND the ledger row, serialized per-instance via a
-//!   `tokio::sync::Mutex<()>` map (Pitfall 8 protocol -- held only during
+//!   `tokio::sync::Mutex<()>` map (ledger-before-rename protocol -- held only during
 //!   read→mutate→write, never across HTTP).
 //!
-//! ASSUMPTION A4 from 08-RESEARCH.md -- sidecar TOML is the right pattern
-//! (vs. extending instance.json). Verify in human checkpoint.
+//! The ledger is a sidecar TOML file rather than an extension of instance.json.
 //!
 //! Mirrors `src/auth/store.rs::{save_accounts, load_accounts}` (TOML
 //! instead of JSON) and `src/instance/store.rs` (per-instance read_X /
@@ -34,7 +33,7 @@ use crate::mods::types::{InstalledModRow, Ledger};
 use crate::persistence::paths::AppPaths;
 
 // ============================================================================
-// === Per-instance lock map (Pitfall 8)                                    ===
+// === Per-instance lock map                                                ===
 // ============================================================================
 
 /// Per-instance lock map -- serializes ledger mutations for one slug.
@@ -47,7 +46,7 @@ fn instance_locks() -> &'static std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>
 
 /// Get (or create) the per-instance ledger mutation lock for `slug`.
 /// Hold this across `read_ledger → mutate → write_ledger` ONLY; never across
-/// HTTP (Pitfall 8). Returns the same `Arc<Mutex<()>>` for the same slug
+/// HTTP. Returns the same `Arc<Mutex<()>>` for the same slug
 /// across calls so concurrent install tasks for one instance serialize on
 /// the same lock.
 pub fn per_instance_lock(slug: &str) -> Arc<Mutex<()>> {
@@ -122,7 +121,7 @@ pub async fn upsert_mod(
     slug: &str,
     row: InstalledModRow,
 ) -> Result<(), ModrinthError> {
-    // V5 input validation: never accept a mod row with an unsafe filename.
+    // input validation: never accept a mod row with an unsafe filename.
     if !is_safe_mod_filename(&row.file_name) {
         return Err(io_err(format!("unsafe ledger filename: {}", row.file_name)));
     }
@@ -142,8 +141,7 @@ pub async fn upsert_mod(
 /// Mirrors `upsert_mod` exactly -- same per-instance lock, same read→mutate→write,
 /// same replace-on-mod_id semantics -- but validates filename via
 /// `is_safe_pack_filename` (which accepts `.zip` instead of `.jar`).
-/// Per 11-RESEARCH.md §"Upsert Validation Gate" + Researcher Q4 (keep
-/// ledger logic together).
+/// Kept next to `upsert_mod` so all ledger logic lives together.
 #[tracing::instrument(
     name = "packs::upsert_pack",
     skip_all,
@@ -154,7 +152,7 @@ pub async fn upsert_pack(
     slug: &str,
     row: InstalledModRow,
 ) -> Result<(), ModrinthError> {
-    // V5 input validation -- pack flavor (.zip + SPACE allowed).
+    // input validation -- pack flavor (.zip + SPACE allowed).
     if !is_safe_pack_filename(&row.file_name) {
         return Err(io_err(format!("unsafe ledger filename: {}", row.file_name)));
     }
@@ -492,7 +490,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_toggle_when_file_missing_does_not_update_ledger() {
-        // Pitfall 8 atomicity invariant: rename failure must NOT update ledger.
+        // Atomicity invariant: rename failure must NOT update ledger.
         let td = TempDir::new().unwrap();
         let paths = test_paths(&td);
         ensure_mods_dir(&paths, "x").await;

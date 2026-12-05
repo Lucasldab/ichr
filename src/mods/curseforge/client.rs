@@ -1,5 +1,5 @@
 //! Hand-rolled CurseForge for Studios REST API v1 client over the four
-//! endpoints needed by Phase 9. Mirrors `mods::modrinth::client::ModrinthClient`
+//! endpoints the launcher needs. Mirrors `mods::modrinth::client::ModrinthClient`
 //! shape with these substitutions:
 //!
 //!   - `x-api-key` header on default_headers (NEVER per-request, NEVER in URL)
@@ -9,9 +9,6 @@
 //!
 //! The api key value is **never** logged. Tracing instruments use
 //! `skip_all` and an explicit field allowlist that excludes the key.
-//!
-//! Per 09-RESEARCH.md §Endpoint Reference (lines 96-148) and
-//! §"x-api-key header and Accept header" (lines 149-164).
 
 use std::time::Duration;
 
@@ -51,8 +48,8 @@ impl CurseForgeClient {
         api_key: &str,
         base_url: impl Into<String>,
     ) -> Result<Self, CurseForgeError> {
-        // Defense: empty key is a real precedence-bug failure mode (Pitfall 1
-        // surface). Reject before reqwest's header parser sees it.
+        // Defense: empty key is a real precedence-bug failure mode.
+        // Reject before reqwest's header parser sees it.
         if api_key.is_empty() {
             return Err(CurseForgeError::Http(
                 "invalid api key header value (empty)".into(),
@@ -87,7 +84,7 @@ impl CurseForgeClient {
     }
 
     /// Borrow the underlying reqwest client for streaming mod-file downloads
-    /// in 09-04/09-05 installer (preserves connection pool). The header
+    /// in the installer (preserves connection pool). The header
     /// `x-api-key` is set on default_headers so any borrowed request inherits
     /// it automatically.
     #[allow(dead_code)]
@@ -102,8 +99,6 @@ impl CurseForgeClient {
     // --- Endpoints -----------------------------------------------------------
 
     /// `GET /v1/mods/search` -- project search.
-    ///
-    /// 09-RESEARCH.md §Endpoint #1.
     #[tracing::instrument(skip_all, fields(query, mc, loader_type, page_size))]
     pub async fn search(
         &self,
@@ -138,7 +133,7 @@ impl CurseForgeClient {
 
     /// `GET /v1/mods/{modId}` -- single mod detail.
     ///
-    /// 09-RESEARCH.md §Endpoint #2. 404 → `CurseForgeError::ModNotFound`.
+    /// 404 → `CurseForgeError::ModNotFound`.
     #[tracing::instrument(skip_all, fields(mod_id))]
     pub async fn get_mod(&self, mod_id: u64) -> Result<CurseForgeProjectDetail, CurseForgeError> {
         let url = format!("{}/v1/mods/{}", self.base_url, mod_id);
@@ -172,8 +167,6 @@ impl CurseForgeClient {
     }
 
     /// `GET /v1/mods/{modId}/files` -- file list (versions).
-    ///
-    /// 09-RESEARCH.md §Endpoint #3.
     #[tracing::instrument(skip_all, fields(mod_id, mc, loader_type))]
     pub async fn list_files(
         &self,
@@ -203,7 +196,7 @@ impl CurseForgeClient {
 
     /// `GET /v1/mods/{modId}/files/{fileId}/download-url` -- fetch download URL.
     ///
-    /// 09-RESEARCH.md §Endpoint #4. 403/404 → `Ok(None)` (file restricted; the
+    /// 403/404 → `Ok(None)` (file restricted; the
     /// installer composes the FileNotDownloadable error with the web URL).
     /// 200 → `Ok(Some(url))`.
     #[tracing::instrument(skip_all, fields(mod_id, file_id))]
@@ -225,7 +218,6 @@ impl CurseForgeClient {
 
         // 403/404 means restricted -- let the installer compose the
         // FileNotDownloadable error with the web URL. We DO NOT raise here.
-        // Per 09-RESEARCH.md §"Endpoint #4" line 141.
         if resp.status() == reqwest::StatusCode::NOT_FOUND
             || resp.status() == reqwest::StatusCode::FORBIDDEN
         {
@@ -277,8 +269,8 @@ impl CurseForgeClient {
 }
 
 /// Parse 429 response into `CurseForgeError::RateLimited`.
-/// Falls back to 60s if Retry-After is absent or unparseable. Per Pitfall 7
-/// (09-RESEARCH.md line 972) v1 surfaces only -- no auto-retry.
+/// Falls back to 60s if Retry-After is absent or unparseable. v1 surfaces
+/// only -- no auto-retry.
 fn rate_limit_from(resp: &reqwest::Response) -> CurseForgeError {
     let secs = resp
         .headers()
@@ -369,7 +361,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_x_api_key_header_present_on_search() {
-        // Pitfall 2 invariant: every request MUST carry x-api-key.
+        // Invariant: every request MUST carry x-api-key.
         let server = MockServer::start();
         let m = server.mock(|when, then| {
             when.method(GET)
@@ -484,7 +476,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_list_files_parses_null_download_url() {
-        // The load-bearing fact for MOD-04: downloadUrl is null when restricted.
+        // The load-bearing fact: downloadUrl is null when restricted.
         let server = MockServer::start();
         server.mock(|when, then| {
             when.method(GET).path("/v1/mods/443959/files");

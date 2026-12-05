@@ -3,15 +3,15 @@
 //! the surface the TUI consumes.
 //!
 //! Mirrors `src/mods/service.rs` (ModrinthService) field-by-field with these
-//! Phase 9-specific deltas:
-//! - `client: Option<CurseForgeClient>` (Pitfall 1 fail-fast: launcher continues
+//! CurseForge-specific deltas:
+//! - `client: Option<CurseForgeClient>` (fail-fast: launcher continues
 //!   even when no API key is configured; methods return Err(NoApiKey) instead of
 //!   the entire service failing to construct).
 //! - `api_key_present: bool` field surfaced via `pub fn api_key_present()` for
-//!   the F-keybind guard in run.rs (09-07).
-//! - Single-mod install path (no dep resolution per 09-RESEARCH.md Q4).
-//! - SHA-1 verify via `download_one_with_hash_algo` from 09-05 Task 1.
-//! - Pitfall 8 atomicity protocol: ledger upsert BEFORE tmp→final.jar rename.
+//!   the F-keybind guard in run.rs.
+//! - Single-mod install path (no dep resolution).
+//! - SHA-1 verify via `download_one_with_hash_algo` from the installer module.
+//! - Atomicity protocol: ledger upsert BEFORE tmp→final.jar rename.
 //!
 //! Every public async method carries `#[tracing::instrument(skip_all, fields(...))]`.
 //! API key NEVER appears in any tracing field (CI grep enforced).
@@ -35,18 +35,18 @@ use crate::mods::types::{HashAlgo, InstalledItemKind, InstalledModRow, ModSource
 use crate::persistence::paths::AppPaths;
 use crate::tasks::{JobId, TaskEvent};
 
-// Documents the inheritance from Phase 8's parallel install pipeline. v1
+// Documents the inheritance from the Modrinth parallel install pipeline. v1
 // CurseForge install is single-mod, so the constant isn't actually used at
-// call sites; keeping the const-binding tie ensures any rename in Phase 8
+// call sites; keeping the const-binding tie ensures any rename in the Modrinth installer
 // surfaces here as a compile error.
 const _: usize = MOD_DOWNLOAD_CONCURRENCY;
 
 /// CurseForge service facade.
 ///
-/// Holds `Option<CurseForgeClient>` (Pitfall 1 fail-fast). When the API key
+/// Holds `Option<CurseForgeClient>` (fail-fast). When the API key
 /// is absent, every method returns `Err(CurseForgeError::NoApiKey)` and the
 /// launcher continues to function normally (the F keybind silently no-ops via
-/// `api_key_present()` guard in run.rs 09-07).
+/// `api_key_present()` guard in run.rs).
 pub struct CurseForgeService {
     client: Option<CurseForgeClient>,
     api_key_present: bool,
@@ -54,7 +54,7 @@ pub struct CurseForgeService {
 
 /// Inline struct for parsing the relevant slice of config.toml.
 ///
-/// Per MOD-08, config.toml `[api_keys] curseforge` field MUST be honored.
+/// config.toml `[api_keys] curseforge` field MUST be honored.
 /// All defaults are `None` so missing file / missing table / missing field
 /// gracefully degrades to env/compiled-in fallback.
 #[derive(serde::Deserialize, Default)]
@@ -89,9 +89,9 @@ impl CurseForgeService {
     /// Construct the service, running the precedence chain:
     ///   env (`CURSEFORGE_API_KEY`) > config.toml (`[api_keys] curseforge`)
     ///   > compiled-in default (`option_env!("ICHR_CURSEFORGE_API_KEY_DEFAULT")`)
-    ///   > NoApiKey (Pitfall 1: returns `Ok` with `api_key_present: false`).
+    ///   > NoApiKey (returns `Ok` with `api_key_present: false`).
     ///
-    /// MOD-08 invariant: config.toml IS read here. Pass-None is FORBIDDEN.
+    /// Invariant: config.toml IS read here. Pass-None is FORBIDDEN.
     #[tracing::instrument(skip_all)]
     pub fn new() -> Result<Self, CurseForgeError> {
         let config_value: Option<String> = read_config_curseforge_key();
@@ -104,7 +104,7 @@ impl CurseForgeService {
                 })
             }
             Err(_no_key) => {
-                // Pitfall 1 fail-fast: do NOT propagate NoApiKey as Err.
+                // Fail-fast: do NOT propagate NoApiKey as Err.
                 // The launcher continues to function for Modrinth + everything else;
                 // the F keybind silently no-ops via api_key_present()=false.
                 tracing::info!("CurseForge API key not configured; F keybind disabled");
@@ -150,7 +150,7 @@ impl CurseForgeService {
             .search(query, mc, loader_type, SEARCH_DEFAULT_PAGE_SIZE)
             .await?;
 
-        // Best-effort ledger stamping (mirrors Phase 8 ModrinthService).
+        // Best-effort ledger stamping (mirrors ModrinthService).
         if let (Some(p), Some(s)) = (paths, slug) {
             if let Ok(led) = read_ledger(p, s).await {
                 let installed: std::collections::HashSet<String> =
@@ -191,12 +191,12 @@ impl CurseForgeService {
 
     /// Install a single CurseForge file into an instance's mods directory.
     ///
-    /// Pipeline (Pitfall 8 atomicity protocol):
-    ///   1. resolve URL via 09-04 helper (handles inline + downloadUrl-null fallback)
+    /// Pipeline (atomicity protocol):
+    ///   1. resolve URL via `resolve_download_url` (handles inline + downloadUrl-null fallback)
     ///   2. extract SHA-1 from file.hashes (algo==1) -- error if absent
-    ///   3. acquire per-instance ledger lock (cross-source: shared with Phase 8 Modrinth)
+    ///   3. acquire per-instance ledger lock (cross-source: shared with Modrinth)
     ///   4. download to <file>.tmp with SHA-1 verify via download_one_with_hash_algo
-    ///   5. upsert ledger row (BEFORE rename -- Pitfall 8)
+    ///   5. upsert ledger row (BEFORE rename)
     ///   6. atomic rename .tmp → final.jar
     ///   7. release lock
     ///
@@ -219,9 +219,9 @@ impl CurseForgeService {
     ) -> Result<(), CurseForgeError> {
         let client = self.client.as_ref().ok_or(CurseForgeError::NoApiKey)?;
 
-        // Pitfall 8 atomicity protocol: the per-instance ledger lock is acquired
-        // INSIDE `upsert_mod` (Phase 8 invariant -- `tokio::sync::Mutex` is NOT
-        // reentrant, so taking it here AND inside `upsert_mod` deadlocks). We
+        // Atomicity protocol: the per-instance ledger lock is acquired
+        // INSIDE `upsert_mod` (`tokio::sync::Mutex` is NOT reentrant,
+        // so taking it here AND inside `upsert_mod` deadlocks). We
         // touch the lock map at the start so the entry exists for the slug, and
         // serialization between Modrinth + CurseForge installs on the same
         // instance is provided by `upsert_mod` itself (both sources call into
@@ -289,7 +289,7 @@ impl CurseForgeService {
             other => CurseForgeError::Http(other.to_string()),
         })?;
 
-        // 5. Build + upsert ledger row (BEFORE rename -- Pitfall 8).
+        // 5. Build + upsert ledger row (BEFORE rename).
         let row = InstalledModRow {
             mod_id: mod_detail.id.to_string(),
             project_slug: mod_detail.slug.clone(),
@@ -472,7 +472,7 @@ mod tests {
     #[tokio::test]
     async fn test_install_with_null_download_url_no_ledger_row() {
         let server = MockServer::start();
-        // /download-url fallback returns 404 → FileNotDownloadable per 09-04.
+        // /download-url fallback returns 404 → FileNotDownloadable.
         server.mock(|when, then| {
             when.method(GET)
                 .path("/v1/mods/443959/files/4567890/download-url");
@@ -549,12 +549,12 @@ mod tests {
         );
     }
 
-    // --- config.toml support tests (MOD-08) ------------------------------------
+    // --- config.toml support tests ------------------------------------
     // The 3 sub-cases (a)/(b)/(c) operate on the AppConfigSlim parser directly,
     // exercising the load-bearing logic in `read_config_curseforge_key` without
     // mocking AppPaths::resolve. Case (c) (file absent) is structurally
     // equivalent -- read_config_curseforge_key short-circuits at the
-    // .ok().and_then(...) chain -- and is verified by the live smoke in 09-08.
+    // .ok().and_then(...) chain -- and is verified by the live smoke test.
 
     #[test]
     fn test_app_config_slim_parses_curseforge_key_when_present() {

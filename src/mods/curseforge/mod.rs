@@ -1,5 +1,4 @@
 //! CurseForge for Studios REST API v1 client (sub-submodule).
-//! See `.planning/phases/09-curseforge-integration/09-RESEARCH.md` §Endpoint Reference.
 
 pub mod api_key;
 pub mod client;

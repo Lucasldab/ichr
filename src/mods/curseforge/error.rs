@@ -3,9 +3,6 @@
 //! Library-layer errors. Convert to `AppError` at the `execute_effects`
 //! boundary in `src/tui/run.rs` (or surface directly via
 //! `Action::CfModInstallFailed { error: e.to_string(), web_url: ..., .. }`).
-//!
-//! Variants enumerated in 09-PATTERNS.md §`src/mods/curseforge/error.rs` deltas
-//! (lines 188-198).
 
 /// All failure modes for `CurseForgeService` operations.
 #[derive(Debug, thiserror::Error)]
@@ -19,7 +16,7 @@ pub enum CurseForgeError {
     #[error("CurseForge response parse failed: {0}")]
     Parse(String),
 
-    /// Hash verification of a downloaded mod file failed (Pitfall 3 -- case-insensitive compare).
+    /// Hash verification of a downloaded mod file failed (case-insensitive compare).
     /// `algo` discriminates SHA-1 (CurseForge default) vs SHA-256 (rare).
     #[error("{algo} mismatch for {url}: expected {expected}, got {got}")]
     ShaMismatch {
@@ -33,7 +30,6 @@ pub enum CurseForgeError {
     /// dedicated `/files/{fileId}/download-url` endpoint also returned 403/404.
     /// Carries the constructed CurseForge web URL so the failed-install modal
     /// can show a copy-paste-able link directing the user to the browser.
-    /// Per 09-RESEARCH.md §"downloadUrl null UX" lines 252-289.
     #[error(
         "Mod file is not downloadable from CurseForge ({mod_slug}, file {file_id}): {web_url}"
     )]
@@ -44,24 +40,22 @@ pub enum CurseForgeError {
     },
 
     /// `/v1/mods/{modId}` returned 404 -- the mod has been deleted from CurseForge.
-    /// Distinct from FileNotDownloadable per 09-RESEARCH.md Pitfall 5 line 287.
+    /// Distinct from FileNotDownloadable.
     #[error("CurseForge mod not found: {mod_id}")]
     ModNotFound { mod_id: u64 },
 
     /// API key resolution failed at `CurseForgeService::new()` -- no env var,
     /// no config.toml entry, no compiled-in default. The launcher continues
     /// to function for everything else; the `F` keybind is silently disabled.
-    /// Per 09-RESEARCH.md §"API Key Strategy" line 178 + Pitfall 1 line 936.
     #[error("No CurseForge API key configured. Set CURSEFORGE_API_KEY env var, or [api_keys] curseforge in config.toml.")]
     NoApiKey,
 
-    /// CurseForge returned 429 -- rate limit hit. v1 surfaces only; no auto-retry
-    /// per 09-RESEARCH.md §Pitfall 7 line 972 (defer to v2).
+    /// CurseForge returned 429 -- rate limit hit. v1 surfaces only; no auto-retry.
     #[error("CurseForge rate limit hit -- retry after {retry_after_secs}s")]
     RateLimited { retry_after_secs: u64 },
 
     /// User cancelled install via Esc / CancellationToken.
-    /// Treated as a clean return at the run.rs forwarder per Phase 6 / Phase 8 precedent.
+    /// Treated as a clean return at the run.rs forwarder.
     #[error("CurseForge mod install cancelled")]
     Cancelled,
 

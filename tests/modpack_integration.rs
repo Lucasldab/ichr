@@ -49,14 +49,14 @@ async fn make_services(
     let loader_svc = ichr::loader::service::LoaderService::new().expect("LoaderService::new");
     let java_svc = ichr::java::service::JavaService::new().expect("JavaService::new");
     let mojang_svc = MojangClient::new().expect("MojangClient::new");
-    // GAP-10-A fix: pre-touch vanilla version JSON so Step 2.5's existence check
+    // Pre-touch vanilla version JSON so Step 2.5's existence check
     // skips the live Mojang manifest fetch (test fixtures use mc_version "1.20.4").
     pre_install_vanilla_version_json(paths, "1.20.4").await;
     (loader_svc, java_svc, mojang_svc)
 }
 
-/// GAP-10-A test helper: pre-touch the vanilla MC version JSON so that
-/// `ModpackService::import_mrpack` Step 2.5 (added by Phase 10.1) skips the
+/// Test helper: pre-touch the vanilla MC version JSON so that
+/// `ModpackService::import_mrpack` Step 2.5 skips the
 /// live Mojang manifest fetch. Without this, integration tests would attempt
 /// network access and fail offline.
 async fn pre_install_vanilla_version_json(paths: &AppPaths, mc_version: &str) {

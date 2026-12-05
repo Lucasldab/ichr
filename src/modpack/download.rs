@@ -1,15 +1,15 @@
 //! Download orchestration layer for Modrinth `.mrpack` modpack imports.
 //!
 //! Provides:
-//! - `MODPACK_ALLOWLIST` -- the 7-host hardcoded allowlist (CONTEXT.md D-04).
+//! - `MODPACK_ALLOWLIST` -- the 7-host hardcoded allowlist.
 //! - `is_url_allowlisted` -- security gate; runs BEFORE any network call.
-//! - `filter_files_for_client` -- applies `env.client` filter per PACK-02.
+//! - `filter_files_for_client` -- applies `env.client` filter.
 //! - `download_files` -- semaphore-bounded, cancellation-cooperative, SHA-512
 //!   verified parallel download orchestrator mirroring
 //!   `src/mods/installer.rs::install_mods_into_instance` (lines 499-638).
 //!
 //! Security invariant: `is_url_allowlisted` is called on every download URL
-//! BEFORE the reqwest GET is issued (threat T-10-03-01). This is pinned by
+//! BEFORE the reqwest GET is issued (malicious-modpack defense). This is pinned by
 //! `test_download_files_rejects_disallowed_source_before_network` which asserts
 //! the mock server is NEVER hit when the URL is disallowed.
 
@@ -33,11 +33,10 @@ const _: usize = MOD_DOWNLOAD_CONCURRENCY;
 
 /// Hardcoded allowlist of download URL hosts permitted in `.mrpack` `files[].downloads`.
 ///
-/// Source: CONTEXT.md D-04 + RESEARCH.md §URL Allowlist (locked for v1).
-/// Expanding this list requires a v2 decision -- see Deferred Items in CONTEXT.md.
+/// Locked for v1; expanding this list requires an explicit decision.
 ///
 /// Security: checked BEFORE every network call in `download_files`. A non-allowlisted
-/// host signals a malformed or malicious modpack (Threat T-10-03-01).
+/// host signals a malformed or malicious modpack.
 pub const MODPACK_ALLOWLIST: &[&str] = &[
     "cdn.modrinth.com",
     "github.com",
@@ -103,7 +102,7 @@ pub fn is_url_allowlisted(url: &str, path: &str) -> Result<(), ModpackError> {
 ///
 /// Applies `should_download_for_client` across all entries:
 /// - `env.client == Unsupported` → excluded (server-only file).
-/// - `env` absent → included (universal file per spec, Pitfall 3).
+/// - `env` absent → included (universal file per spec).
 /// - `env.client == Required | Optional` → included.
 ///
 /// Returns borrowed references into the input slice -- no allocation of file data.
@@ -182,13 +181,13 @@ fn build_mod_row(file: &MrpackFile, file_name: &str, size: u64) -> InstalledModR
 /// # Atomicity note
 ///
 /// Downloaded files land at `<dest>.tmp`. The `.tmp → final` rename is NOT
-/// performed here -- it happens in Plan 10-05 `service.rs` after override
+/// performed here -- it happens in `service.rs` after override
 /// extraction succeeds (atomicity invariant). The caller owns the rename.
 ///
 /// # Return value
 ///
 /// `Vec<InstalledModRow>` with `source = ModSource::Modpack`. The caller
-/// (Plan 10-05) writes these rows to the ledger AFTER rename.
+/// writes these rows to the ledger AFTER rename.
 #[allow(clippy::too_many_arguments)]
 #[tracing::instrument(skip_all, fields(slug = %slug, file_count = files.len()))]
 pub async fn download_files(
@@ -243,7 +242,7 @@ pub async fn download_files(
                 ModpackError::Io(std::io::Error::other(format!("semaphore closed: {e}")))
             })?;
 
-            // 4b. Check cancellation AFTER acquiring permit (Pitfall -- per plan must).
+            // 4b. Check cancellation AFTER acquiring permit.
             if token.is_cancelled() {
                 return Err(ModpackError::Cancelled);
             }

@@ -1,6 +1,5 @@
 //! Modrinth integration -- search, dependency resolution, mod install/uninstall,
 //! per-instance mod ledger.
-//! See `.planning/phases/08-modrinth-integration/08-RESEARCH.md`.
 
 pub mod curseforge;
 pub mod dep_resolve;

@@ -3,7 +3,7 @@
 //! Implements `apply_overrides`, which copies files from the `overrides/` and
 //! `client-overrides/` directories inside a `.mrpack` ZIP into the instance's
 //! `.minecraft/` directory. Files in `client-overrides/` are written *after*
-//! `overrides/` so client-specific files win on path collision (CONTEXT.md D-05).
+//! `overrides/` so client-specific files win on path collision.
 //!
 //! # Security controls
 //!
@@ -13,10 +13,10 @@
 //!   that fail the check are skipped silently (consistent with
 //!   `install::natives_extract` semantics).
 //! - **Symlink entries:** Entries that the `zip` crate identifies as symlinks are
-//!   skipped with a `tracing::warn!` log (Pitfall 4). The JVM would resolve them
+//!   skipped with a `tracing::warn!` log. The JVM would resolve them
 //!   at launch and could read files outside `.minecraft/`.
 //! - **Unix permissions:** After each write, permissions are normalized to
-//!   `0o644` on Unix platforms (Pitfall 9), overriding any mode bits stored in
+//!   `0o644` on Unix platforms, overriding any mode bits stored in
 //!   the archive metadata.
 //!
 //! # Cancellation
@@ -37,7 +37,7 @@ use crate::util::safe_zip::safe_extract_path;
 /// Apply `overrides/` and `client-overrides/` from a `.mrpack` ZIP into
 /// `dest_minecraft_dir`.
 ///
-/// Extraction order (CONTEXT.md D-05, LOCKED):
+/// Extraction order:
 ///  1. All entries whose name starts with `overrides/` are extracted first.
 ///  2. All entries whose name starts with `client-overrides/` are extracted
 ///     second, overwriting any file written in step 1 at the same relative path.
@@ -48,7 +48,7 @@ use crate::util::safe_zip::safe_extract_path;
 /// # Returns
 ///
 /// `Ok(n)` where `n` is the total number of files extracted across both passes
-/// (informational; useful for progress display in Plan 10-05).
+/// (informational; useful for progress display).
 ///
 /// # Errors
 ///
@@ -128,8 +128,8 @@ fn extract_one_entry<R: std::io::Read>(
         return Ok(0);
     }
 
-    // Skip symlink entries -- never create or follow archive-declared symlinks
-    // (Pitfall 4). The zip crate 8.5.1 exposes `is_symlink()` directly.
+    // Skip symlink entries -- never create or follow archive-declared symlinks.
+    // The zip crate 8.5.1 exposes `is_symlink()` directly.
     if entry.is_symlink() {
         tracing::warn!(
             entry = %full_entry_name,
@@ -158,7 +158,7 @@ fn extract_one_entry<R: std::io::Read>(
     drop(out);
 
     // Normalize Unix permissions to 0o644 regardless of archive metadata
-    // (Pitfall 9 -- defense vs. malicious chmod bits in archive).
+    // (defense vs. malicious chmod bits in archive).
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

@@ -1,17 +1,14 @@
 //! Streaming mod-file download + SHA-512 verify + parallel install pipeline.
 //!
 //! Mirrors `src/loader/service.rs::install_loader_impl` (Step 2 lines 305-377)
-//! and `download_one_library` (lines 498-574), with these deltas per
-//! 08-RESEARCH.md §Pattern 6:
+//! and `download_one_library` (lines 498-574), with these deltas:
 //! - sha2::Sha512 (not sha1) -- Modrinth's primary file hash
 //! - bytes_stream() per-chunk hashing -> progress emission per chunk
 //! - MOD_DOWNLOAD_CONCURRENCY = 6 (vs. LIB_CONCURRENCY = 8) -- Modrinth CDN
 //!   is shared infrastructure; conservative under the 300 req/min anonymous cap
-//! - MAX_MOD_FILE_BYTES = 256 MB cap (Security Domain V12 -- DoS defense)
-//! - tmp -> ledger upsert -> rename atomicity (Pitfall 8 + anti-pattern lines 869-870)
+//! - MAX_MOD_FILE_BYTES = 256 MB cap (DoS defense)
+//! - tmp -> ledger upsert -> rename atomicity
 //!
-//! ASSUMPTION A1 -- verify in human checkpoint.
-//! ASSUMPTION A5 (256 MB cap) -- verify in human checkpoint.
 
 use std::sync::Arc;
 
@@ -33,14 +30,14 @@ use crate::persistence::paths::AppPaths;
 use crate::tasks::{JobId, TaskEvent};
 
 /// Conservative cap on parallel mod-file downloads within a single install job.
-/// Below Phase 2 LIB_CONCURRENCY (8) because Modrinth CDN is shared infrastructure
+/// Below the loader's LIB_CONCURRENCY (8) because Modrinth CDN is shared infrastructure
 /// and 6 leaves headroom under the 300 req/min anonymous cap.
 pub const MOD_DOWNLOAD_CONCURRENCY: usize = 6;
 
 /// Stream a mod-file body, hash with SHA-512 on the fly, write the verified
 /// bytes to `dest_tmp`. The caller is responsible for the final
 /// `dest_tmp -> final.jar` rename, performed AFTER the ledger upsert per
-/// the Pitfall 8 atomicity protocol.
+/// the ledger-before-rename atomicity protocol.
 ///
 /// `completed_files` is the count of files already finished BEFORE this one
 /// starts; `total_files` is the total install plan size. Used purely for
@@ -63,7 +60,7 @@ pub async fn download_and_verify(
     completed_files: usize,
     total_files: usize,
 ) -> Result<u64, ModrinthError> {
-    // V5 input validation -- filename gate BEFORE building dest path / network call.
+    // input validation -- filename gate BEFORE building dest path / network call.
     if !is_safe_mod_filename(&file.filename) {
         return Err(ModrinthError::Io(std::io::Error::other(format!(
             "unsafe filename: {}",
@@ -78,7 +75,7 @@ pub async fn download_and_verify(
             project_slug: format!("{} (non-https URL: {})", file.filename, file.url),
         });
     }
-    // V12 -- early reject advertised-oversize files BEFORE issuing GET.
+    // Early reject advertised-oversize files BEFORE issuing GET.
     if file.size > MAX_MOD_FILE_BYTES {
         return Err(ModrinthError::FileNotDownloadable {
             project_slug: format!(
@@ -148,9 +145,9 @@ pub async fn download_and_verify(
             .await;
     }
 
-    // Verify (case-insensitive -- Pitfall 3).
+    // Verify (case-insensitive).
     // Note: sha2 0.11 returns Array<u8, _> which does NOT implement LowerHex
-    // (Phase 05 decision: use iter().fold() instead of {:x}). See
+    // (use iter().fold() instead of {:x}). See
     // src/java/adoptium.rs::sha256_hex for the canonical pattern.
     let got = sha512_hex(hasher.finalize().as_slice());
     if !got.eq_ignore_ascii_case(&file.hashes.sha512) {
@@ -166,7 +163,7 @@ pub async fn download_and_verify(
     // `dest.with_extension("tmp")` and renames -- when the caller-supplied
     // `dest_tmp` already ends in `.tmp` (our convention), `with_extension`
     // returns the same path and the rename is a no-op. Caller controls the
-    // tmp -> final.jar rename after the ledger upsert (Pitfall 8 protocol).
+    // tmp -> final.jar rename after the ledger upsert (ledger-before-rename protocol).
     if let Some(parent) = dest_tmp.parent() {
         tokio::fs::create_dir_all(parent).await.map_err(|e| {
             ModrinthError::Io(std::io::Error::other(format!(
@@ -204,7 +201,7 @@ fn is_acceptable_mod_url(url: &str) -> bool {
 /// SHA-512 lowercase hex (128 chars) of a digest output.
 ///
 /// `sha2` 0.11 returns `Array<u8, _>` which does not implement `LowerHex`
-/// (see Phase 05 `sha256_hex` decision). We hand-format via `iter().fold()`
+/// (see `sha256_hex`). We hand-format via `iter().fold()`
 /// matching `src/java/adoptium.rs::sha256_hex`.
 fn sha512_hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::with_capacity(128), |mut s, b| {
@@ -216,7 +213,7 @@ fn sha512_hex(bytes: &[u8]) -> String {
 
 /// SHA-1 lowercase hex (40 chars) of a digest output. Mirrors `sha512_hex`
 /// shape (sha2 0.11 Array does not implement LowerHex; iter().fold()).
-/// Per Phase 9 09-RESEARCH.md §Pattern 5 line 622 (CurseForge default hash).
+/// CurseForge's default hash.
 pub fn sha1_hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::with_capacity(40), |mut s, b| {
         use std::fmt::Write;
@@ -237,19 +234,17 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 /// Stream a file with hash verification driven by `HashAlgo`. Sibling to
 /// `download_and_verify` (which is hardcoded SHA-512 for the Modrinth path).
-/// Per Phase 9 09-PATTERNS.md §"Generalization delta" line 657 + 09-RESEARCH.md
-/// §"Per-Instance Ledger Reuse" line 312.
 ///
-/// Preserves the Phase 8 invariants from `download_and_verify`:
+/// Preserves the invariants from `download_and_verify`:
 ///   - 256MB cap (pre- and mid-stream)
 ///   - safe-filename allowlist via `is_safe_mod_filename`
 ///   - HTTPS-only URL acceptability (loopback exemption for httpmock tests)
 ///   - per-chunk progress emit
 ///   - cancellation check before send and per-chunk
-///   - case-insensitive hash compare (Pitfall 3)
+///   - case-insensitive hash compare
 ///
 /// On hash mismatch returns `ModrinthError::Sha512Mismatch` (kept under that
-/// variant for ModrinthError stability; the Phase 9 service-layer maps to
+/// variant for ModrinthError stability; the CurseForge service layer maps to
 /// `CurseForgeError::ShaMismatch { algo, ... }` at the boundary).
 #[allow(clippy::too_many_arguments)]
 #[tracing::instrument(
@@ -341,7 +336,7 @@ pub async fn download_one_with_hash_algo(
             .await;
     }
 
-    // Verify: branch on HashAlgo. Case-insensitive compare per Pitfall 3.
+    // Verify: branch on HashAlgo. Case-insensitive compare.
     //
     // Important: `sha1` 0.10 uses `digest` 0.10 while `sha2` 0.11 uses `digest`
     // 0.11. The two `Digest` traits coexist but cannot be unified across crates,
@@ -453,7 +448,7 @@ pub fn build_install_plan(
             row: InstalledModRow {
                 mod_id: d.project_id.clone(),
                 // Best-effort: use project_id as slug when the resolver did not
-                // populate a friendly title/slug. The 08-04 resolver leaves
+                // populate a friendly title/slug. The dependency resolver leaves
                 // project_title empty for non-root entries; the UI can re-fetch
                 // the title via /v2/project on demand if needed.
                 project_slug: d.project_id.clone(),
@@ -567,7 +562,7 @@ pub async fn install_mods_into_instance(
             }
 
             // 2. Upsert ledger row. `upsert_mod` acquires the per-instance lock
-            //    internally (Pitfall 8); ledger row lands BEFORE the rename so a
+            //    internally; ledger row lands BEFORE the rename so a
             //    rename failure leaves the .tmp on disk + the ledger consistent
             //    with prior state when followed by post-error cleanup at retry.
             if let Err(e) = upsert_mod(&paths, &slug, step.row.clone()).await {
@@ -732,7 +727,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_sha512_compare_is_case_insensitive() {
-        // Pitfall 3 -- Modrinth returns lowercase hex; verify must not depend on case.
+        // Modrinth returns lowercase hex; verify must not depend on case.
         let body = b"abc";
         let mut h = Sha512::new();
         h.update(body);
@@ -1133,7 +1128,7 @@ mod tests {
         assert!(l.mods.is_empty(), "no ledger row on hash mismatch");
     }
 
-    // --- download_one_with_hash_algo (Phase 9 generic helper) ---------------
+    // --- download_one_with_hash_algo (generic helper) ---------------
 
     #[tokio::test]
     async fn test_sha1_verify_passes_with_correct_hash() {
@@ -1220,7 +1215,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_sha1_verify_case_insensitive_uppercase_expected() {
-        // Pitfall 3: CurseForge sometimes returns hashes in UPPERCASE.
+        // CurseForge sometimes returns hashes in UPPERCASE.
         use httpmock::prelude::*;
         use sha1::{Digest, Sha1};
         let server = MockServer::start();

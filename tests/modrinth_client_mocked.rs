@@ -11,19 +11,19 @@
 //!    a high-water in-flight counter as diagnostic observability (logged
 //!    via eprintln, not asserted strictly because httpmock 0.8 has no
 //!    response-completion hook).
-//!    Covers Pitfall 8 + ASSUMPTION A1 (08-RESEARCH.md §Validation Architecture).
+//!    Covers the download concurrency cap.
 //!
 //! 2. `test_cancel_aborts_install_no_ledger_write` -- cancellation mid-install
 //!    returns `ModrinthError::Cancelled` and writes STRICTLY FEWER ledger
 //!    rows than the plan length. Atomicity guard: if cancel arrives before a
 //!    given file's `upsert_mod` lands, that mod MUST NOT appear in the
-//!    ledger. (Threat T-08-09-03 + dep on installer.rs:316 cancel checks.)
+//!    ledger. (Depends on the installer's cancel checks.)
 //!
 //! 3. `test_resolve_dependencies_through_full_service_stack` -- the
 //!    `ModrinthService::resolve_dependencies` path composes correctly through
 //!    `ModrinthClient` over a mock that returns a Sodium root version with one
 //!    Required dep (Fabric API). Asserts the dep graph contains at least one
-//!    new Required download. (08-04 + 08-06 service-stack composition.)
+//!    new Required download. (Dependency resolver + service-stack composition.)
 //!
 //! All tests use a per-test `MockServer` (parallel-safe).
 
@@ -411,7 +411,7 @@ async fn test_resolve_dependencies_through_full_service_stack() {
         );
     });
 
-    // GET /v2/projects?ids=[...] → title hydration (closes GAP-8-D).
+    // GET /v2/projects?ids=[...] → title hydration.
     // The resolver dedupes ids before this call; only `dep_project_id` is in
     // the dep set (root is excluded from `deps`). Accept any ids order via
     // query_param_exists -- order depends on internal collection traversal.
@@ -464,12 +464,12 @@ async fn test_resolve_dependencies_through_full_service_stack() {
 }
 
 // ============================================================================
-// Test 4: Title hydration -> ledger display_name end-to-end (GAP-8-D)
+// Test 4: Title hydration -> ledger display_name end-to-end
 // ============================================================================
 
 #[tokio::test]
 async fn test_dep_resolve_titles_propagate_to_ledger_display_name() {
-    // GAP-8-D end-to-end: the BFS resolver must populate ResolvedDep.project_title
+    // End-to-end: the BFS resolver must populate ResolvedDep.project_title
     // from the new /v2/projects?ids=[...] endpoint, and build_install_plan must
     // surface that title as InstalledModRow.display_name in the ledger so the
     // Installed Mods List + dep-confirm modal show "Fabric API" instead of an
@@ -558,7 +558,7 @@ async fn test_dep_resolve_titles_propagate_to_ledger_display_name() {
         });
     }
 
-    // Mock /v2/projects?ids=[...] -- title hydration endpoint (closes GAP-8-D).
+    // Mock /v2/projects?ids=[...] -- title hydration endpoint.
     // Note: the resolver only batch-fetches titles for `deps`, NOT the root --
     // root_pid is not in the dep set. We still return both ids in the response
     // body so the test exercises the realistic shape Modrinth would return if
@@ -669,17 +669,17 @@ async fn test_dep_resolve_titles_propagate_to_ledger_display_name() {
 }
 
 // ============================================================================
-// Test 5: GAP-FACETS-EMPTY-08 -- empty loader + non-empty MC produces NO empty
+// Test 5: empty-facets regression -- empty loader + non-empty MC produces NO empty
 // AND group in the outbound facets URL parameter
 // ============================================================================
 
-/// GAP-FACETS-EMPTY-08 (Phase 8.2 gap closure, round-2 UAT test 3a):
+/// Regression for empty facets AND groups:
 ///
 /// When the user toggles loader filter to 'any' (= `loaders == &[]`) but
 /// leaves the MC filter set to a specific version, the search URL must
 /// NOT contain a URL-encoded empty AND group `%5B%5D` (= `[]`). Modrinth
 /// treats an empty inner OR-array inside the outer AND as "match nothing",
-/// returning zero hits -- the user-visible UAT 3a symptom.
+/// returning zero hits -- the user-visible symptom.
 ///
 /// This test catches the bug at the network boundary, complementing the
 /// pure-function tests in src/mods/filter.rs (which now lock the
@@ -719,7 +719,7 @@ async fn test_search_url_omits_empty_facets_and_group() {
     let client = ModrinthClient::new_with_base_url(server.base_url())
         .expect("ModrinthClient::new_with_base_url");
 
-    // The exact configuration from UAT round-2 test 3a: loader='any'
+    // The configuration that triggered the bug: loader='any'
     // (empty slice), mc=Some("1.20.4"), query=continuity.
     let _ = client
         .search("continuity", Some("1.20.4"), &[], 20)

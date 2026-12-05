@@ -4,11 +4,11 @@
 //! in milliseconds.
 //!
 //! Functions:
-//! - `modrinth_filter_for` -- instance loader/MC → Modrinth `loaders` + `game_versions` query params (Pitfall 2: Quilt expands to `['fabric','quilt']`).
+//! - `modrinth_filter_for` -- instance loader/MC → Modrinth `loaders` + `game_versions` query params (Quilt expands to `['fabric','quilt']`).
 //! - `search_facets`        -- build the URL-encodable facets JSON for `/v2/search`.
-//! - `pick_primary_file`    -- primary file selection per 08-RESEARCH.md §Endpoint #4 line 148.
+//! - `pick_primary_file`    -- primary file selection.
 //! - `pick_latest_by_date`  -- latest-by-`date_published` selection (ISO 8601 lex-sort).
-//! - `is_safe_modrinth_slug` / `is_safe_mod_filename` -- V5 input validation gates BEFORE disk-path construction.
+//! - `is_safe_modrinth_slug` / `is_safe_mod_filename` -- input validation gates BEFORE disk-path construction.
 //! - `disabled_filename` / `enabled_filename` -- `.jar.disabled` toggle convention helpers.
 
 use crate::domain::instance::ModloaderKind;
@@ -22,11 +22,10 @@ use crate::mods::types::{ModrinthFile, ModrinthVersion};
 /// Returns `(loaders_to_query, game_versions_to_query)` for the Modrinth API.
 ///
 /// Quilt expands to `["fabric","quilt"]` because Quilt is binary-compatible with
-/// Fabric -- Fabric-only mods load on Quilt instances. This is Pitfall 2 from
-/// 08-RESEARCH.md and is a load-bearing invariant.
+/// Fabric -- Fabric-only mods load on Quilt instances. This is a load-bearing
+/// invariant.
 ///
-/// `game_versions` is just `[mc_version_id]` for v1; future enhancement noted
-/// in 08-RESEARCH.md §Pattern 4.
+/// `game_versions` is just `[mc_version_id]` for v1.
 pub fn modrinth_filter_for(
     loader: Option<&LoaderInfo>,
     mc_version_id: &str,
@@ -53,7 +52,7 @@ pub fn modrinth_filter_for(
 /// Example output for `(["fabric"], ["1.20.4"], "mod")`:
 /// `[["categories:fabric"],["versions:1.20.4"],["project_type:mod"]]`
 pub fn search_facets(loaders: &[&str], mc_versions: &[String], project_type: &str) -> String {
-    // GAP-FACETS-EMPTY-08 (Phase 8.2 gap closure): empty inner OR-arrays
+    // Empty inner OR-arrays
     // (e.g. `[]`) inside the outer AND make Modrinth match nothing -- the
     // outer AND requires every inner OR to satisfy at least one term. So
     // when a category is "any" (empty input slice), we MUST omit that
@@ -86,7 +85,7 @@ pub fn search_facets(loaders: &[&str], mc_versions: &[String], project_type: &st
 // ============================================================================
 
 /// Return the file marked `primary == true`. If none, fall back to the first
-/// file (08-RESEARCH.md §Endpoint #4 line 148).
+/// file.
 pub fn pick_primary_file(files: &[ModrinthFile]) -> Option<&ModrinthFile> {
     files.iter().find(|f| f.primary).or_else(|| files.first())
 }
@@ -101,7 +100,7 @@ pub fn pick_latest_by_date(versions: &[ModrinthVersion]) -> Option<&ModrinthVers
 }
 
 // ============================================================================
-// === Input validation (V5 -- path-traversal mitigation)                   ===
+// === Input validation (path-traversal mitigation)                         ===
 // ============================================================================
 
 /// True iff `s` is non-empty and every byte is `[A-Za-z0-9_-]`.
@@ -114,8 +113,7 @@ pub fn is_safe_modrinth_slug(s: &str) -> bool {
 
 /// True iff `s` is a safe `.jar` filename -- no path-traversal characters.
 ///
-/// Required BEFORE joining `s` to `instance_minecraft_dir(slug).join("mods")`
-/// (08-RESEARCH.md §Security Domain row "Path traversal via crafted filename").
+/// Required BEFORE joining `s` to `instance_minecraft_dir(slug).join("mods")`.
 ///
 /// Rules:
 /// - Must end in `.jar` (case-sensitive -- Modrinth always lower-cases).
@@ -138,7 +136,7 @@ pub fn is_safe_mod_filename(s: &str) -> bool {
 
 /// 500 MB cap for resource/shader pack files. Larger than mods because
 /// high-resolution texture packs (Faithful 32x, Patrix 128x) can be
-/// 200-400 MB legitimately. Per 11-CONTEXT.md D-LOCK pack-size cap.
+/// 200-400 MB legitimately.
 pub const MAX_PACK_FILE_BYTES: u64 = 500 * 1024 * 1024;
 
 /// True iff `s` is a safe `.zip` pack filename -- no path-traversal.
@@ -245,7 +243,7 @@ pub fn sanitize_pack_filename(s: &str) -> Option<String> {
 }
 
 // ============================================================================
-// === .jar.disabled toggle helpers (08-RESEARCH.md §Pattern 7)            ===
+// === .jar.disabled toggle helpers                                        ===
 // ============================================================================
 
 /// `"sodium-fabric-0.5.8.jar"` → `"sodium-fabric-0.5.8.jar.disabled"`.
@@ -356,16 +354,16 @@ mod tests {
 
     #[test]
     fn test_search_facets_resource_pack_project_type() {
-        // Forward-compat: Phase 11 will pass project_type="resourcepack".
+        // Forward-compat: pack installs pass project_type="resourcepack".
         let f = search_facets(&["minecraft"], &["1.20.4".to_string()], "resourcepack");
         assert!(f.contains("project_type:resourcepack"), "got: {f}");
     }
 
-    /// GAP-FACETS-EMPTY-08 (Phase 8.2): empty loaders + non-empty mc must NOT
+    /// Empty loaders + non-empty mc must NOT
     /// emit an empty AND group `[]`. Modrinth treats `[]` inside an outer AND
     /// as "match nothing" → zero hits even when other groups would match.
-    /// Round-2 UAT test 3a regression: loader='any' + mc='1.20.4' returned
-    /// zero results because of this bug.
+    /// Regression: loader='any' + mc='1.20.4' returned zero results because of
+    /// this bug.
     #[test]
     fn test_search_facets_empty_loaders_with_mc_no_empty_and_group() {
         let f = search_facets(&[], &["1.20.4".to_string()], "mod");
@@ -382,7 +380,7 @@ mod tests {
     /// Inverse: non-empty loaders + empty mc must also drop the empty
     /// versions group (today this is unreachable from client.rs because
     /// search() short-circuits, but the function is callable from
-    /// list_versions and Phase 11 entry points; lock the contract).
+    /// list_versions and the pack entry points; lock the contract).
     #[test]
     fn test_search_facets_with_loader_no_mc_no_empty_and_group() {
         let f = search_facets(&["fabric"], &[], "mod");
@@ -574,7 +572,7 @@ mod tests {
 
     #[test]
     fn test_is_safe_pack_filename_accepts_space() {
-        // D-LOCK: packs allow spaces (e.g. "Faithful 32x.zip").
+        // packs allow spaces (e.g. "Faithful 32x.zip").
         assert!(is_safe_pack_filename("Faithful 32x.zip"));
     }
 

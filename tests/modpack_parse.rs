@@ -95,7 +95,7 @@ fn parse_missing_minecraft_dep_fails() {
 
 // ─── Test 4: parse_real_world_pack_with_optional_summary ─────────────────────
 
-/// Pitfall 10 (RESEARCH.md): many packs in the wild omit `summary` entirely or
+/// Many packs in the wild omit `summary` entirely or
 /// set it to `null`. The parser must tolerate both and expose `None`.
 #[test]
 fn parse_real_world_pack_with_optional_summary() {

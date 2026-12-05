@@ -73,7 +73,7 @@ async fn make_instance(paths: &AppPaths, slug: &str) {
 ///   3. get_version(version_id) → full ModrinthVersion
 ///   4. install_modrinth → assert dest + ledger shape
 ///
-/// Robustness (Phase 08.1-06 pattern):
+/// Robustness:
 ///   - Hit located by slug-first, project_id fallback (Modrinth ranking drift resilient)
 ///   - Version selected by version_id-first, versions.first() fallback (pin drift resilient)
 ///   - Failure messages include copy-pasteable curl diagnostics for re-pinning

@@ -1,10 +1,8 @@
 //! CurseForge for Studios API v1 wire types + UI-state shapes.
-//! See 09-RESEARCH.md §Endpoint Reference (lines 96-148).
 //!
-//! Per 09-PATTERNS.md §`src/mods/curseforge/types.rs`: every CurseForge
-//! wire field uses camelCase (opposite of Modrinth's snake_case) -- every
-//! Optional field carries `#[serde(default, skip_serializing_if = "Option::is_none")]`
-//! per the `LoaderLibrary` precedent.
+//! Every CurseForge wire field uses camelCase (opposite of Modrinth's
+//! snake_case) -- every Optional field carries
+//! `#[serde(default, skip_serializing_if = "Option::is_none")]` per the `LoaderLibrary` precedent.
 //!
 //! All types are pure data -- no I/O, no async. Serde-derive on every type.
 
@@ -35,7 +33,7 @@ pub struct CurseForgeSearchHit {
     pub download_count: u64,
     #[serde(default)]
     pub categories: Vec<CurseForgeCategory>,
-    /// Phase 13: project logo wire field. Optional because CurseForge
+    /// Project logo wire field. Optional because CurseForge
     /// returns `null` when the author has not uploaded a logo. The
     /// nested object also carries `id`/`title`/`thumbnailUrl`/etc., but
     /// the icon pipeline only needs `url`.
@@ -115,8 +113,7 @@ pub struct CurseForgeLinks {
 ///
 /// **CRITICAL:** `download_url` is `Option<String>` -- `null` iff the author
 /// has disabled third-party distribution. This nullability is the
-/// load-bearing fact for MOD-04 (the FileNotDownloadable UX path).
-/// Per 09-RESEARCH.md §"downloadUrl null UX" lines 252-289.
+/// load-bearing fact for the FileNotDownloadable UX path.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CurseForgeFileEntry {
     pub id: u64,
@@ -138,7 +135,6 @@ pub struct CurseForgeFileEntry {
     #[serde(rename = "downloadCount", default)]
     pub download_count: u64,
     /// **NULLABLE** -- `null` iff author has disabled third-party distribution.
-    /// Per 09-RESEARCH.md §"downloadUrl null UX" lines 252-289.
     #[serde(rename = "downloadUrl", default)]
     pub download_url: Option<String>,
     #[serde(rename = "gameVersions", default)]
@@ -163,8 +159,7 @@ pub struct CurseForgeHash {
 /// `relationType`: 1=embedded library, 2=optional dependency,
 /// 3=required dependency, 4=tool, 5=incompatible, 6=include.
 ///
-/// Phase 9 v1 does NOT auto-resolve transitive deps per
-/// 09-RESEARCH.md §"Dependency resolution scope" line 460. The field is
+/// v1 does NOT auto-resolve transitive CurseForge deps. The field is
 /// kept on the wire shape so future plans can reuse it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CurseForgeFileDep {
@@ -212,7 +207,7 @@ mod tests {
 
     #[test]
     fn test_file_entry_parses_with_null_download_url() {
-        // The load-bearing fact for MOD-04: downloadUrl is null when the
+        // The load-bearing fact: downloadUrl is null when the
         // author has disabled third-party distribution.
         let json = r#"{
             "id": 4567890,

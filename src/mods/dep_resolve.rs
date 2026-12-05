@@ -2,10 +2,10 @@
 //!
 //! The algorithm is **pure-async** -- caller injects fetch closures so the
 //! algorithm is testable without httpmock (just hand-built ModrinthVersion
-//! fixtures). 08-06 ModrinthService passes closures that delegate to
+//! fixtures). ModrinthService passes closures that delegate to
 //! ModrinthClient::list_versions / get_version.
 //!
-//! Edge cases enumerated in 08-RESEARCH.md Section Pattern 5:
+//! Edge cases:
 //!   1. Circular deps -- `seen` HashSet ensures each project_id is processed once.
 //!   2. Missing version for MC+loader -- `fetch_latest` returns None -> NoCompatibleVersion.
 //!   3. Required dep already installed -- pre-seeded `seen` from ledger.
@@ -14,7 +14,7 @@
 //!   6. Incompatible dep already installed -- abort with DependencyConflict.
 //!   7. Version downgrade -- out of scope for v1 (atomic_write replaces existing JAR).
 //!
-//! Q2 (08-RESEARCH.md Open Question Q2): if a dep has only `version_id` set
+//! If a dep has only `version_id` set
 //! (no `project_id`), the algorithm calls `fetch_version_by_id` to resolve the
 //! version, then derives `project_id` from the response and dedupes against `seen`.
 //!
@@ -45,13 +45,13 @@ pub struct ResolvedDepGraph {
 /// Caller responsibilities:
 /// - `installed`: `project_id -> version_id` from the per-instance ledger.
 /// - `fetch_latest_for_project`: returns the latest matching ModrinthVersion (or None).
-///   For 08-06, this is `client.list_versions(...).map(pick_latest_by_date)`.
-/// - `fetch_version_by_id`: resolves a version_id to a ModrinthVersion (Q2 path).
-///   For 08-06, this is `client.get_version(version_id)`.
+///   In production this is `client.list_versions(...).map(pick_latest_by_date)`.
+/// - `fetch_version_by_id`: resolves a version_id to a ModrinthVersion (version-only dep path).
+///   In production this is `client.get_version(version_id)`.
 /// - `fetch_project_titles`: resolves a `Vec<project_id>` to a `HashMap<project_id, title>`.
 ///   Called once after BFS completes to hydrate `ResolvedDep.project_title` so the
 ///   dep-confirm modal and Installed Mods List surface human-readable mod names
-///   instead of opaque project_ids (closes GAP-8-D). Missing keys fall back to
+///   instead of opaque project_ids. Missing keys fall back to
 ///   the project_id itself -- strictly better than the old `String::new()` outcome.
 ///   For the production wiring, this is `client.get_projects_batch(ids)` mapped
 ///   into a `(id -> title)` HashMap.
@@ -81,15 +81,15 @@ where
         // Iterate by index to avoid borrowing `v` across `.await` (the inner
         // closure may need `v.project_id` but we only read scalar fields).
         for d in v.dependencies.clone() {
-            // Resolve project_id -- direct on `dep`, or via Q2 fallback to fetch_version_by_id.
+            // Resolve project_id -- direct on `dep`, or via fetch_version_by_id when only a version is pinned.
             let project_id_owned: String = match (&d.project_id, &d.version_id) {
                 (Some(pid), _) => pid.clone(),
                 (None, Some(vid)) => {
-                    // Q2 path: dep pins a version_id without project_id. Resolve it.
+                    // Version-only dep: dep pins a version_id without project_id. Resolve it.
                     let resolved = fetch_version_by_id(vid.clone()).await?;
                     resolved.project_id.clone()
                 }
-                (None, None) => continue, // spec-rare; skip silently per 08-RESEARCH.md Pattern 5.
+                (None, None) => continue, // spec-rare; skip silently.
             };
 
             process_dep(
@@ -109,7 +109,7 @@ where
     }
 
     // Title hydration: collect unique project_ids, batch-fetch titles, write back.
-    // Closes GAP-8-D -- without this, the construction sites in `process_dep` leave
+    // Without this, the construction sites in `process_dep` leave
     // `project_title = String::new()`, and the dep-confirm modal + Installed Mods
     // List surface opaque project_ids instead of human-readable names. Fallback to
     // `project_id` for any id missing from the response keeps the resolver robust
@@ -556,7 +556,7 @@ mod tests {
         );
     }
 
-    // GAP-8-D: project_title must be populated by post-BFS title hydration so the
+    // project_title must be populated by post-BFS title hydration so the
     // dep-confirm modal renders human-readable mod names instead of opaque project_ids.
     #[tokio::test]
     async fn test_project_title_populated_after_bfs() {
@@ -596,7 +596,7 @@ mod tests {
         );
     }
 
-    // Q2: Dep with version_id only (no project_id) -- fetch_version_by_id called and resolved project_id deduped.
+    // Dep with version_id only (no project_id) -- fetch_version_by_id called and resolved project_id deduped.
     #[tokio::test]
     async fn test_q2_version_id_only_dep() {
         let b_version = mk_version("v-pinned", "B", 100, vec![]);

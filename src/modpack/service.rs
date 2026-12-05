@@ -1,15 +1,15 @@
 //! `ModpackService` -- orchestration façade for Modrinth `.mrpack` import.
 //!
 //! Composes the four sibling modules (parse, download, overrides, plus the
-//! existing LoaderService and JavaService from prior phases) into a single
-//! 7-step atomic import sequence consumed by Plan 10-06's TUI `Effect` arm.
+//! existing LoaderService and JavaService) into a single
+//! 7-step atomic import sequence consumed by the TUI `Effect` arm.
 //!
 //! # Atomicity invariant
 //!
 //! `instance.json` is written LAST (Step 8).  Any failure or cancellation in
 //! Steps 3-7 triggers `tokio::fs::remove_dir_all(&instance_dir)` before the
 //! error is returned -- leaving the filesystem as if the import never started.
-//! This is the Phase 8/9 atomicity invariant applied to modpack imports.
+//! This is the same atomicity invariant as the mod installers, applied to modpack imports.
 //!
 //! # 7-step sequence
 //!
@@ -17,7 +17,7 @@
 //! Step 1  Read + parse modrinth.index.json from the .mrpack zip (in-memory; no disk write)
 //! Step 2  slugify + unique_slug + create_instance (instance dir on disk after this)
 //! Step 3  download mods via download_files (SHA-512 verified; .tmp files on disk)
-//! Step 4  upsert ledger rows BEFORE rename (Pitfall 8 invariant)
+//! Step 4  upsert ledger rows BEFORE rename (ledger-before-rename invariant)
 //! Step 5  rename each .tmp → final.jar
 //! Step 6  apply_overrides: overrides/ then client-overrides/
 //! Step 7  install modloader via LoaderService::install_loader (if declared)
@@ -54,8 +54,7 @@ use crate::tasks::{JobId, TaskEvent};
 /// Façade for `.mrpack` modpack imports.
 ///
 /// Holds a single `reqwest::Client` with a 30-second timeout and the project
-/// user-agent -- mirrors `ModrinthService`/`CurseForgeService` field-by-field
-/// (PATTERNS.md §1).
+/// user-agent -- mirrors `ModrinthService`/`CurseForgeService` field-by-field.
 #[derive(Debug)]
 pub struct ModpackService {
     http: reqwest::Client,
@@ -215,7 +214,7 @@ impl ModpackService {
         token: &CancellationToken,
         job_id: JobId,
     ) -> Result<(), ModpackError> {
-        // ── STEP 2.5: install vanilla MC (GAP-10-A fix) ───────────────────────
+        // ── STEP 2.5: install vanilla MC ──────────────────────────────────────
         // LoaderService::install_loader → JavaService::resolve_jre_for_mc_version_install
         // requires the vanilla version JSON on disk. For a fresh modpack import,
         // vanilla MC has never been installed for this version, so we install it here
@@ -286,7 +285,7 @@ impl ModpackService {
         )
         .await?;
 
-        // ── STEP 4: upsert ledger rows BEFORE rename (Pitfall 8) ─────────────
+        // ── STEP 4: upsert ledger rows BEFORE rename ──────────────────────────
         for row in &rows {
             upsert_mod(paths, slug, row.clone())
                 .await
@@ -391,7 +390,7 @@ impl ModpackService {
 /// caller retains them for diagnostics if needed.
 ///
 /// Failure before any instance directory is created -- parse errors in Step 1
-/// never leave partial state on disk (THREAT T-10-05-03).
+/// never leave partial state on disk (no partial state on failure).
 async fn read_and_parse_mrpack_index(
     mrpack_path: &Path,
 ) -> Result<(Vec<u8>, MrpackIndex), ModpackError> {

@@ -1,13 +1,12 @@
-//! Modrinth domain types: wire shapes (Modrinth API v2), UI state shapes
-//! (per 08-UI-SPEC.md §State Machine), and the per-instance ledger schema
-//! (per 08-RESEARCH.md §Pattern 3).
+//! Modrinth domain types: wire shapes (Modrinth API v2), UI state shapes,
+//! and the per-instance ledger schema.
 //!
 //! All types are pure data -- no I/O, no async. Serde-derive on every type.
 
 use serde::{Deserialize, Serialize};
 
 // ============================================================================
-// === Modrinth wire types (08-RESEARCH.md §Endpoint Reference)            ===
+// === Modrinth wire types                                                 ===
 // ============================================================================
 
 /// Modrinth dependency kind. Tag-format matches Modrinth's `dependency_type`
@@ -23,7 +22,7 @@ pub enum DepKind {
 
 /// One dependency record on a Modrinth Version.
 /// `project_id` is canonical; `version_id` pins a specific version (rare);
-/// `file_name` is informational. Per 08-RESEARCH.md §Endpoint #4.
+/// `file_name` is informational.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModrinthDep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -53,8 +52,7 @@ pub struct ModrinthFile {
 }
 
 /// Full Modrinth Version object as returned by /v2/version/{id} and
-/// /v2/project/{id}/version (array element). All wire-shape fields per
-/// 08-RESEARCH.md §Endpoint #4 lines 121-148.
+/// /v2/project/{id}/version (array element). Carries all wire-shape fields.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModrinthVersion {
     pub id: String,
@@ -73,7 +71,7 @@ pub struct ModrinthVersion {
 }
 
 // ============================================================================
-// === UI-SPEC types (08-UI-SPEC.md §State Machine lines 502-549)          ===
+// === UI types                                                            ===
 // ============================================================================
 
 /// One row in the mod browser results list (left pane).
@@ -87,7 +85,7 @@ pub struct ModrinthSearchHit {
     pub description: String, // single-line summary
     pub downloads: u64,
     pub already_installed: bool, // computed against current instance ledger
-    /// Modrinth CDN URL for the project's square avatar (Phase 13).
+    /// Modrinth CDN URL for the project's square avatar.
     /// May be `None` for projects that never uploaded an icon. Format
     /// is content-addressed -- treat as immutable per project version.
     pub icon_url: Option<String>,
@@ -111,9 +109,9 @@ pub struct ModrinthProjectDetail {
 ///
 /// We only need (id, title) pairs to populate `ResolvedDep.project_title`;
 /// the full `ModrinthProjectDetail` (with body, license, etc.) is fetched
-/// on demand from the detail-pane code path. Used by the dep-resolver to
-/// close GAP-8-D -- without this, the dep-confirm modal and Installed Mods
-/// List surface opaque project_ids instead of human-readable titles.
+/// on demand from the detail-pane code path. Used by the dep-resolver so the
+/// dep-confirm modal and Installed Mods List show human-readable titles
+/// instead of opaque project_ids.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectIdTitle {
     pub id: String,
@@ -130,7 +128,7 @@ pub struct ModrinthVersionEntry {
 }
 
 /// One resolved dep row in the dep-confirm modal.
-/// Algorithm output of `mods::dep_resolve::resolve` (08-04).
+/// Algorithm output of `mods::dep_resolve::resolve`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResolvedDep {
     pub kind: DepKind,
@@ -152,13 +150,13 @@ pub enum ModBrowserFetchState {
 }
 
 // ============================================================================
-// === Per-instance ledger (08-RESEARCH.md §Pattern 3 lines 504-553)       ===
+// === Per-instance ledger                                                 ===
 // ============================================================================
 
-/// Source of an installed mod -- supports forward-compat with Phase 9 (CurseForge),
-/// Phase 10 (modpack), Phase 11 (local file drop), and any future "manual drop" detection.
+/// Source of an installed mod -- covers Modrinth, CurseForge, modpack and
+/// local file drop installs, plus any future "manual drop" detection.
 ///
-/// Canonical wire format per 08-RESEARCH.md line 517 + 08-UI-SPEC.md line 668:
+/// Canonical wire format:
 /// `"modrinth"` | `"curseforge"` | `"manual"` | `"modpack"` | `"local"` (single-word, no
 /// underscore in `curseforge` -- `serde(rename_all = "snake_case")` would emit
 /// `curse_forge`, so the `CurseForge` variant carries an explicit `#[serde(rename)]`).
@@ -170,14 +168,13 @@ pub enum ModSource {
     CurseForge,
     Manual,
     Modpack,
-    /// Drop-from-path install (Phase 11). Wire form: `"local"`.
+    /// Drop-from-path install. Wire form: `"local"`.
     Local,
 }
 
 /// Discriminates mods from resource/shader packs in the shared ledger.
-/// Default == Mod so pre-Phase-11 rows (no `kind` field) deserialize
-/// transparently -- mirrors HashAlgo::Sha512 default at types.rs:184.
-/// Per 11-RESEARCH.md §"Adding `kind: PackKind`" + Phase 9 precedent.
+/// Default == Mod so older rows (no `kind` field) deserialize
+/// transparently -- mirrors the `HashAlgo::Sha512` default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum InstalledItemKind {
@@ -189,21 +186,19 @@ pub enum InstalledItemKind {
 
 /// Hash algorithm discriminator for `InstalledModRow.hash_algo`.
 ///
-/// Phase 8 (Modrinth) uses Sha512 canonically; Phase 9 (CurseForge) uses
-/// Sha1 by default (with Sha256 as a rare fallback). Default == Sha512 so
-/// pre-Phase-9 ledger files (no `hash_algo` field) deserialize transparently
+/// Modrinth uses Sha512 canonically; CurseForge uses Sha1 by default (with
+/// Sha256 as a rare fallback). Default == Sha512 so older ledger files (no
+/// `hash_algo` field) deserialize transparently
 /// -- see `tests::test_pre_phase9_ledger_loads_with_default_hash_algo`.
-///
-/// Per 09-RESEARCH.md §"Per-Instance Ledger Reuse" lines 297-318.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum HashAlgo {
-    /// Modrinth canonical (Phase 8). Default -- pre-Phase-9 ledger rows
+    /// Modrinth canonical. Default -- older ledger rows
     /// without a `hash_algo` field deserialize as `Sha512`.
     #[default]
     Sha512,
     /// CurseForge default. The hex value is stored in the existing
-    /// `InstalledModRow.sha512` field -- the field name is a Phase 8
+    /// `InstalledModRow.sha512` field -- the field name is a
     /// historical-naming carve-out, the discriminator is `hash_algo`.
     Sha1,
     /// Rare -- for future use (CurseForge files occasionally carry SHA-256).
@@ -213,7 +208,6 @@ pub enum HashAlgo {
 /// One row in `instance_dir/installed-mods.toml`. Carries full provenance
 /// (project_id, version_id, sha512) so we can detect "already installed"
 /// without re-hashing every file in `.minecraft/mods/`.
-/// Full shape per 08-RESEARCH.md §Pattern 3 lines 535-549.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledModRow {
     pub mod_id: String, // Modrinth project_id (or "manual:{sha512_short}")
@@ -224,19 +218,18 @@ pub struct InstalledModRow {
     pub file_name: String,     // e.g. "sodium-fabric-0.5.8+mc1.20.4.jar"
     pub sha512: String,        // 128 hex chars, lowercase
     pub size: u64,
-    /// Hash algorithm discriminator. NEW in Phase 9: `Sha512` (Modrinth)
+    /// Hash algorithm discriminator: `Sha512` (Modrinth)
     /// or `Sha1` (CurseForge). The `sha512` field name is kept stable for
     /// back-compat -- for CurseForge rows, the SHA-1 hex value is stored
     /// in `sha512` with `hash_algo == HashAlgo::Sha1` as the discriminator.
     /// Documented historical-naming carve-out.
-    /// `#[serde(default)]` lets pre-Phase-9 ledger files deserialize with
+    /// `#[serde(default)]` lets older ledger files deserialize with
     /// `hash_algo == HashAlgo::Sha512` (the Modrinth canonical).
-    /// Per 09-RESEARCH.md §"Per-Instance Ledger Reuse" lines 297-318.
     #[serde(default)]
     pub hash_algo: HashAlgo,
-    /// Item kind discriminator. NEW in Phase 11. `#[serde(default)]` lets
-    /// pre-Phase-11 ledger rows (no `kind` field) deserialize as `Mod`
-    /// (mirrors `hash_algo` Phase 9 migration precedent above).
+    /// Item kind discriminator. `#[serde(default)]` lets older ledger
+    /// rows (no `kind` field) deserialize as `Mod` (mirrors the `hash_algo`
+    /// migration above).
     #[serde(default)]
     pub kind: InstalledItemKind,
     pub source: ModSource,
@@ -343,7 +336,7 @@ mod tests {
 
     #[test]
     fn test_modrinth_dep_parse_with_only_version_id() {
-        // Q2 from 08-RESEARCH.md -- spec-rare case where only version_id is set.
+        // Spec-rare case where only version_id is set.
         let json = r#"{"version_id":"Yp8wLY1P","dependency_type":"optional"}"#;
         let d: ModrinthDep = serde_json::from_str(json).unwrap();
         assert!(d.project_id.is_none());
@@ -424,9 +417,8 @@ mod tests {
 
     #[test]
     fn test_pre_phase9_ledger_loads_with_default_hash_algo() {
-        // A Phase 8 ledger file (no `hash_algo` field) must deserialize with
+        // An older ledger file (no `hash_algo` field) must deserialize with
         // `hash_algo == HashAlgo::Sha512` thanks to `#[serde(default)]`.
-        // Per 09-RESEARCH.md §"Per-Instance Ledger Reuse" lines 297-318.
         let toml_text = r#"
 mod_id = "AANobbMI"
 project_slug = "sodium"
@@ -532,11 +524,11 @@ installed_at = "2026-01-01T00:00:00Z"
         );
     }
 
-    // --- Phase 11 migration tests (InstalledItemKind + ModSource::Local) ------
+    // --- Migration tests (InstalledItemKind + ModSource::Local) ------
 
     #[test]
     fn test_pre_phase11_ledger_loads_with_default_kind_mod() {
-        // A pre-Phase-11 ledger row (no `kind` field) must deserialize as
+        // An older ledger row (no `kind` field) must deserialize as
         // `InstalledItemKind::Mod` thanks to `#[serde(default)]`.
         // Mirrors test_pre_phase9_ledger_loads_with_default_hash_algo above.
         let toml_text = r#"

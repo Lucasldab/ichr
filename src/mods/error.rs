@@ -3,8 +3,6 @@
 //! Library-layer errors. Convert to `AppError` at the `execute_effects`
 //! boundary in `src/tui/run.rs` (or surface directly via
 //! `Action::ModInstallFailed { error: e.to_string(), .. }`).
-//!
-//! Variants enumerated in 08-PATTERNS.md §`src/mods/error.rs` deltas.
 
 /// All failure modes for `ModrinthService` operations.
 #[derive(Debug, thiserror::Error)]
@@ -18,8 +16,8 @@ pub enum ModrinthError {
     #[error("Modrinth response parse failed: {0}")]
     Parse(String),
 
-    /// SHA-512 verification of a downloaded mod file failed (Pitfall 3 -- case-insensitive compare).
-    /// UI-SPEC line 676: "Downloaded file SHA-512 did not match Modrinth's manifest".
+    /// SHA-512 verification of a downloaded mod file failed (case-insensitive compare).
+    /// UI message: "Downloaded file SHA-512 did not match Modrinth's manifest".
     #[error("SHA-512 mismatch for {url}: expected {expected}, got {got}")]
     Sha512Mismatch {
         url: String,
@@ -51,17 +49,18 @@ pub enum ModrinthError {
     LedgerParse(String),
 
     /// Modrinth returned 429 -- rate limit (300 req/min anonymous).
-    /// v1 surfaces only; no auto-retry per 08-RESEARCH.md line 174.
+    /// v1 surfaces only; no auto-retry.
     #[error("Modrinth rate limit hit -- retry after {retry_after_secs}s")]
     RateLimited { retry_after_secs: u64 },
 
-    /// Defensive (Pitfall 5): mod file URL is null/empty/non-HTTPS.
-    /// Phase 8 in practice always receives a valid URL; Phase 9 (CurseForge) reuses for `downloadUrl: null`.
+    /// Defensive: mod file URL is null/empty/non-HTTPS.
+    /// Modrinth in practice always supplies a valid URL; the CurseForge path reuses
+    /// this for `downloadUrl: null`.
     #[error("Mod file is not downloadable from Modrinth: {project_slug}")]
     FileNotDownloadable { project_slug: String },
 
-    /// User cancelled install via Esc / CancellationToken (Pitfall 8).
-    /// Treated as a clean return at the run.rs forwarder per Phase 6 precedent.
+    /// User cancelled install via Esc / CancellationToken.
+    /// Treated as a clean return at the run.rs forwarder.
     #[error("Mod install cancelled")]
     Cancelled,
 

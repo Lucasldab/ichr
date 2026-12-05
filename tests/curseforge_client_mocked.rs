@@ -1,6 +1,6 @@
 //! Integration tests for the CurseForgeService over httpmock.
 //!
-//! Validates Phase 9-specific surfaces that the per-module unit tests cannot
+//! Validates CurseForge-specific surfaces that the per-module unit tests cannot
 //! observe in isolation, plus paranoid regression-net duplicates of the most
 //! load-bearing unit-level invariants:
 //!
@@ -8,22 +8,21 @@
 //!    API key produces `Err` at `CurseForgeClient::new_with_base_url`
 //!    construction (no reqwest call). Defense-in-depth integration test for
 //!    the empty-string filter at the precedence-resolver boundary; duplicated
-//!    here so a regression in 09-03's `new_with_base_url` is caught even if
+//!    here so a regression in `new_with_base_url` is caught even if
 //!    the unit test is removed.
 //! 2. `test_x_api_key_present_at_integration_layer` -- the `x-api-key` header
-//!    survives the service-layer wrap (Pitfall 2). Mock requires the header
+//!    survives the service-layer wrap. Mock requires the header
 //!    on the wire; a missing header would surface as an httpmock 404 (no
 //!    matching mock).
 //! 3. `test_install_with_inline_url_writes_ledger_row_with_curseforge_source`
 //!    -- full happy install path through `CurseForgeService::with_client`.
 //!    Writes ledger row with `source: ModSource::CurseForge`,
 //!    `hash_algo: HashAlgo::Sha1`, sha512 field stores SHA-1 hex (historical
-//!    naming carve-out per 09-RESEARCH.md §"Per-Instance Ledger Reuse"
-//!    lines 297-318).
+//!    naming carve-out).
 //! 4. `test_install_with_null_download_url_returns_file_not_downloadable_no_ledger_row`
 //!    -- `downloadUrl: null` + the dedicated `/download-url` endpoint
 //!    returning 403 surfaces `CurseForgeError::FileNotDownloadable` with the
-//!    canonical web URL, AND the ledger remains empty (Pitfall 8 atomicity).
+//!    canonical web URL, AND the ledger remains empty (atomicity).
 //! 5. `test_cancel_aborts_install_no_ledger_row` -- cancellation mid-install
 //!    returns `CurseForgeError::Cancelled` AND the ledger remains empty
 //!    (atomicity invariant: the ledger upsert is gated on a successful
@@ -97,7 +96,7 @@ async fn test_constructor_rejects_empty_key_before_reqwest_invoked() {
 }
 
 // ============================================================================
-// Test 2: x-api-key invariant survives the service-layer wrap (Pitfall 2).
+// Test 2: x-api-key invariant survives the service-layer wrap.
 // ============================================================================
 
 #[tokio::test]

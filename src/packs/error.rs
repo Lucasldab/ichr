@@ -1,11 +1,10 @@
 //! Typed errors for the resource-pack / shader-pack module.
 //!
-//! Mirrors `src/mods/error.rs` structure. Variants enumerated in
-//! 11-01-PLAN.md must_haves. `FileTooLarge` carries the file size in bytes
-//! and the configured cap so the user can see why the import was rejected.
+//! Mirrors `src/mods/error.rs` structure. `FileTooLarge` carries the file size in bytes and
+//! the configured cap so the user can see why the import was rejected.
 
 /// All failure modes for pack operations (drop-from-path, Modrinth install,
-/// enable/disable, remove). Used by Plans 02/03/04.
+/// enable/disable, remove).
 #[derive(Debug, thiserror::Error)]
 pub enum PackError {
     /// Requested pack file or ledger row does not exist.
@@ -43,7 +42,7 @@ pub enum PackError {
 
     /// Toggle is not supported for shader packs (Iris/OptiFine manage shader
     /// selection in their own config -- no filesystem enable/disable for shaders).
-    /// D-LOCK: `PackKind::Shader` path through `toggle_pack_enabled` returns this.
+    /// `PackKind::Shader` path through `toggle_pack_enabled` returns this.
     #[error("toggle not supported for {kind:?} packs (Iris/OptiFine config required)")]
     ShaderToggleNotSupported { kind: crate::packs::kind::PackKind },
 }

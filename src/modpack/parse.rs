@@ -8,7 +8,7 @@
 //! `modrinth.index.json` inside a user-supplied `.mrpack` archive.
 //! Input validation happens in `parse_index` (format version, game, missing
 //! minecraft dep). Path-traversal protection for `MrpackFile::path` values
-//! happens in `src/util/safe_zip.rs` (Plan 10-04).
+//! happens in `src/util/safe_zip.rs`.
 
 use std::collections::HashMap;
 
@@ -28,7 +28,7 @@ use crate::modpack::error::ModpackError;
 ///
 /// Unknown JSON fields are silently ignored (forward-compat -- v1 minor
 /// extensions may add fields; `#[serde(deny_unknown_fields)]` is forbidden
-/// per the plan's `<forbids>` section).
+/// by design).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MrpackIndex {
@@ -45,7 +45,7 @@ pub struct MrpackIndex {
 ///
 /// `env` is `Option<MrpackEnv>` with `#[serde(default)]` because many packs
 /// in the wild omit the field entirely. Absent `env` means the file is
-/// universal (treat as `env.client = Required`). See Pitfall 3 in RESEARCH.md.
+/// universal (treat as `env.client = Required`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MrpackFile {
@@ -72,7 +72,7 @@ pub struct MrpackHashes {
 /// Per-side environment requirement for a file entry.
 ///
 /// Absent `env` field on the parent `MrpackFile` → `None` → treat as Required
-/// on both sides (Pitfall 3).
+/// on both sides.
 #[derive(Debug, Clone, Deserialize)]
 pub struct MrpackEnv {
     pub client: EnvRequirement,
@@ -129,7 +129,7 @@ pub fn parse_index(json: &str) -> Result<MrpackIndex, ModpackError> {
 
 /// Map the manifest's `dependencies` map to a recognised `LoaderType`.
 ///
-/// Priority order: Fabric > Quilt > Forge > NeoForge (Pitfall 8). When more
+/// Priority order: Fabric > Quilt > Forge > NeoForge. When more
 /// than one recognised loader key is present (malformed pack), the first-
 /// priority match is returned and a `tracing::warn!` is emitted.
 ///
@@ -171,7 +171,7 @@ pub fn detect_loader(deps: &HashMap<String, String>) -> Option<(LoaderType, Stri
 
 /// Return `true` if this file should be downloaded for a client install.
 ///
-/// - `None` → absent `env` field → universal file → always download (Pitfall 3)
+/// - `None` → absent `env` field → universal file → always download
 /// - `Some(env)` → download unless `env.client == Unsupported`
 pub fn should_download_for_client(env: Option<&MrpackEnv>) -> bool {
     match env {
@@ -182,9 +182,8 @@ pub fn should_download_for_client(env: Option<&MrpackEnv>) -> bool {
 
 /// Strip a leading `"./"` from a path string.
 ///
-/// Some packs in the wild prefix `files[].path` values with `"./"` (Open
-/// Question §1 in RESEARCH.md). Stripping is safe: removing `"./"` from
-/// `"./../../etc/passwd"` produces `"../../etc/passwd"` which the path-
+/// Some packs in the wild prefix `files[].path` values with `"./"`.
+/// Stripping is safe: removing `"./"` from `"./../../etc/passwd"` produces `"../../etc/passwd"` which the path-
 /// traversal guard in `src/util/safe_zip.rs` still rejects.
 pub fn strip_leading_dot_slash(path: &str) -> &str {
     path.strip_prefix("./").unwrap_or(path)
@@ -316,7 +315,7 @@ mod tests {
         }
     }
 
-    // 3. Env field edge cases (Pitfall 3) ───────────────────────────────────
+    // 3. Env field edge cases ───────────────────────────────────
 
     #[test]
     fn test_env_default_when_absent() {
@@ -395,7 +394,7 @@ mod tests {
 
     #[test]
     fn test_detect_loader_priority_fabric_wins() {
-        // Pitfall 8: multiple loaders -- Fabric must win over Forge
+        // Multiple loaders -- Fabric must win over Forge
         let d = deps(&[
             ("minecraft", "1.20.4"),
             ("fabric-loader", "0.16.9"),

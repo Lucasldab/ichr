@@ -1,13 +1,12 @@
 //! CurseForge installer helpers.
 //!
-//! Phase 9 plan 09-04: implements `resolve_download_url` -- the load-bearing
-//! function for MOD-04 success criterion 3. Plan 09-05 (CurseForgeService)
+//! Implements `resolve_download_url` -- the load-bearing
+//! function for the restricted-download UX. `CurseForgeService`
 //! calls this at the top of `install_mod_into_instance` and either obtains
 //! the URL or surfaces `CurseForgeError::FileNotDownloadable` before
 //! attempting any download.
 //!
-//! Per 09-RESEARCH.md §"downloadUrl null UX" lines 247-289 -- the three
-//! resolution cases:
+//! The three resolution cases for `downloadUrl: null`:
 //!
 //!   1. Inline URL present (most common, one-fewer round-trip)
 //!   2. Inline null + dedicated /download-url endpoint returns Some(url)
@@ -31,7 +30,7 @@ pub enum DownloadResolution {
 /// fallback chain. Returns `Err(FileNotDownloadable)` carrying the user-facing
 /// web URL when the file is restricted at the API level.
 ///
-/// Per 09-RESEARCH.md §"downloadUrl null UX" lines 247-289 -- the three cases:
+/// The three cases:
 ///
 ///   1. `file.download_url == Some(non-empty)` → `Ok(Resolved(url))`,
 ///      ZERO additional HTTP calls.
@@ -50,7 +49,7 @@ pub async fn resolve_download_url(
     file: &CurseForgeFileEntry,
 ) -> Result<DownloadResolution, CurseForgeError> {
     // Case 1: inline URL present and non-empty.
-    // Pitfall 5: when inline URL present, do NOT call the fallback endpoint.
+    // When inline URL present, do NOT call the fallback endpoint.
     if let Some(u) = &file.download_url {
         if !u.is_empty() {
             return Ok(DownloadResolution::Resolved(u.clone()));
@@ -136,7 +135,7 @@ mod tests {
             r,
             DownloadResolution::Resolved("https://edge.forgecdn.net/files/inline.jar".into())
         );
-        unwanted.assert_calls(0); // Pitfall 5: when inline URL present, we MUST NOT call the fallback endpoint
+        unwanted.assert_calls(0); // when inline URL present, we MUST NOT call the fallback endpoint
     }
 
     // Case 2: inline null + dedicated endpoint returns Some(url).

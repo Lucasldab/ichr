@@ -5,27 +5,26 @@
 //! reads env+config lives at the call site (`CurseForgeService::new`),
 //! which then hands the three Option strings to `resolve_api_key`.
 //!
-//! Precedence (per 09-RESEARCH.md §"API Key Strategy" lines 168-218):
+//! Precedence:
 //! 1. CURSEFORGE_API_KEY env var (runtime override)
 //! 2. [api_keys] curseforge in ~/.config/ichr/config.toml
 //! 3. option_env!("ICHR_CURSEFORGE_API_KEY_DEFAULT") compiled-in
 //! 4. Err(ApiKeyError::NoApiKey)
 //!
 //! Empty strings at any tier are treated as absent (skipped to the next tier).
-//! Per 09-RESEARCH.md §Pitfall 1 lines 936-940: the launcher MUST NOT crash
+//! The launcher MUST NOT crash
 //! at startup when no key is configured -- `CurseForgeService::new` returns
 //! Ok with `api_key_present=false` and the F keybind is silently disabled.
 //!
-//! SECURITY INVARIANT (09-RESEARCH.md §Pitfall 6 lines 966-970): the api_key
+//! SECURITY INVARIANT: the api_key
 //! value is NEVER passed to a structured-log macro field. CI grep guards
-//! enforce this -- see 09-02-PLAN.md acceptance criteria.
+//! enforce this.
 
 use thiserror::Error;
 
 /// Compile-time injected default key. CI sets ICHR_CURSEFORGE_API_KEY_DEFAULT
 /// before `cargo build`; local builds without the env var get `None` and the
 /// user must supply the key via runtime sources.
-/// Per 09-RESEARCH.md §"API Key Strategy" line 186.
 pub const COMPILED_IN_DEFAULT: Option<&str> = option_env!("ICHR_CURSEFORGE_API_KEY_DEFAULT");
 
 /// API-key resolution failure. Single variant -- the caller surfaces it as
@@ -38,7 +37,6 @@ pub enum ApiKeyError {
 
 /// Pure precedence resolver. All inputs are `Option<&str>`; empty strings
 /// at any tier are treated as absent.
-/// Per 09-RESEARCH.md lines 198-211.
 pub fn resolve_api_key(
     env_var: Option<&str>,
     config_value: Option<&str>,

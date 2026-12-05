@@ -1,6 +1,6 @@
 //! Drop-from-path pack install entry point.
 //!
-//! Per CONTEXT.md D-LOCK drop-from-path:
+//! Drop-from-path flow:
 //! - Validation order: file_name → ext → is_safe_pack_filename → size cap →
 //!   collision check → cancel gate → create_dir_all → cancel-aware copy →
 //!   SHA-1 hash → upsert_pack
@@ -9,12 +9,12 @@
 //! - SHA-1 ledger entry (no integrity verification -- user-supplied file).
 //! - On cancel mid-copy: delete partial file + return `PackError::Cancelled`.
 //!
-//! Pitfall 4: `Path::file_name()` is called BEFORE any `.join()` -- the raw
+//! `Path::file_name()` is called BEFORE any `.join()` -- the raw
 //! input string is never used in path construction.
 //!
-//! Pitfall 2: `is_safe_pack_filename` is used (not `is_safe_mod_filename`).
+//! `is_safe_pack_filename` is used (not `is_safe_mod_filename`).
 //!
-//! Pitfall 3: `create_dir_all` is called before write (old instances without
+//! `create_dir_all` is called before write (old instances without
 //! the `.minecraft/resourcepacks` or `.minecraft/shaderpacks` subdirectory).
 
 use std::path::{Path, PathBuf};
@@ -41,17 +41,17 @@ pub struct DropPackOutcome {
 
 /// Install a local pack file into `<instance>/.minecraft/{resourcepacks,shaderpacks}/`.
 ///
-/// # Validation order (D-LOCK)
+/// # Validation order
 ///
-/// 1. `source_path.file_name()` extraction (path-traversal guard -- Pitfall 4)
+/// 1. `source_path.file_name()` extraction (path-traversal guard)
 /// 2. Lowercase-suffix `.zip` check (case-insensitive -- Windows NTFS)
 /// 3. `is_safe_pack_filename` allowlist → `PackError::UnsafeFilename`
 /// 4. `tokio::fs::metadata` → `PackError::NotFound` on absent or non-file;
 ///    `PackError::FileTooLarge` if `size > MAX_PACK_FILE_BYTES`
 /// 5. Collision check via `tokio::fs::try_exists` on `dest_path` →
-///    `PackError::FilenameCollision` (D-LOCK refuse policy)
+///    `PackError::FilenameCollision` (refuse policy)
 /// 6. Cancel check
-/// 7. `tokio::fs::create_dir_all(dest_dir)` -- defensive (Pitfall 3)
+/// 7. `tokio::fs::create_dir_all(dest_dir)` -- defensive
 /// 8. Cancel-aware `tokio::select!` read + write
 /// 9. Build `InstalledModRow` with `source=ModSource::Local`
 /// 10. `upsert_pack` ledger row
@@ -71,7 +71,7 @@ pub async fn drop_pack_from_path(
     source_path: &Path,
     token: &CancellationToken,
 ) -> Result<DropPackOutcome, PackError> {
-    // ── (1) file_name extraction (path-traversal guard -- Pitfall 4) ──────────
+    // ── (1) file_name extraction (path-traversal guard) ──────────
     // Path::file_name() is called BEFORE any .join(); the raw source_path
     // string is NEVER concatenated into the dest path.
     let dest_filename_os = source_path.file_name().ok_or_else(|| PackError::NotFound {
@@ -111,7 +111,7 @@ pub async fn drop_pack_from_path(
         });
     }
 
-    // ── (5) Collision check (D-LOCK refuse -- 1:1 ledger/disk invariant) ──────
+    // ── (5) Collision check (refuse -- 1:1 ledger/disk invariant) ──────
     let dest_dir = paths.instance_packs_dir(slug, kind);
     let dest_path = dest_dir.join(&dest_filename);
     if tokio::fs::try_exists(&dest_path).await.unwrap_or(false) {
@@ -123,7 +123,7 @@ pub async fn drop_pack_from_path(
         return Err(PackError::Cancelled);
     }
 
-    // ── (7) Defensive create_dir_all (Pitfall 3 -- old instances) ─────────────
+    // ── (7) Defensive create_dir_all (old instances lack the dir) ─────────────
     tokio::fs::create_dir_all(&dest_dir).await.map_err(|e| {
         PackError::Io(std::io::Error::other(format!(
             "create_dir_all {}: {e}",
@@ -134,7 +134,6 @@ pub async fn drop_pack_from_path(
     // ── (8) Cancel-aware read + write ─────────────────────────────────────────
     // We read the entire source file into memory (up to 500 MB at v1 scale;
     // average pack is <50 MB). This enables clean cancel-via-select semantics.
-    // Per 11-03-PLAN.md action: "read full source bytes (tokio::fs::read)".
     let source_bytes_fut = tokio::fs::read(source_path);
 
     let bytes = tokio::select! {
@@ -154,8 +153,7 @@ pub async fn drop_pack_from_path(
     }
 
     // ── Hash the source bytes (already in memory) ────────────────────────────
-    // SHA-1 stored in `sha512` field (Phase 9 carve-out: field name is
-    // historical; `hash_algo: HashAlgo::Sha1` is the discriminator).
+    // SHA-1 stored in `sha512` field (field name is historical; `hash_algo: HashAlgo::Sha1` is the discriminator).
     let mut h = Sha1::new();
     h.update(&bytes);
     let sha1 = sha1_hex(h.finalize().as_slice());
@@ -192,7 +190,7 @@ pub async fn drop_pack_from_path(
         version_id: String::new(),
         version_label: "local".to_string(),
         file_name: dest_filename.clone(),
-        sha512: sha1.clone(), // Phase 9 carve-out: field name historical
+        sha512: sha1.clone(), // field name historical
         size: meta.len(),
         hash_algo: HashAlgo::Sha1,
         source: ModSource::Local,
@@ -235,7 +233,7 @@ fn sha1_hex(bytes: &[u8]) -> String {
 
 /// Current time as an RFC3339 string (UTC).
 ///
-/// Uses the `time` crate (added Phase 2; `time 0.3` with `std` + `formatting`
+/// Uses the `time` crate (`time 0.3` with `std` + `formatting`
 /// features). Mirrors `src/domain/instance::now_iso8601_utc()`.
 fn now_rfc3339() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -284,7 +282,7 @@ mod tests {
         p
     }
 
-    // ── Task 1 -- Validation gate tests ───────────────────────────────────────
+    // ── Validation gate tests ───────────────────────────────────────
 
     #[tokio::test]
     async fn test_drop_rejects_nonexistent_path() {
@@ -454,7 +452,7 @@ mod tests {
         assert!(packs_dir.exists(), "packs dir should have been created");
     }
 
-    // ── Task 2 -- Happy path / collision / cancel tests ─────────────────────
+    // ── Happy path / collision / cancel tests ─────────────────────
 
     #[tokio::test]
     async fn test_drop_happy_path_resource_pack() {
@@ -670,7 +668,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_drop_writes_safe_pack_filename_with_space() {
-        // D-LOCK: packs allow spaces (e.g. "Faithful 32x.zip").
+        // Packs allow spaces (e.g. "Faithful 32x.zip").
         let td = TempDir::new().unwrap();
         let paths = test_paths(&td);
         let src_td = TempDir::new().unwrap();

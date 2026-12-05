@@ -3,7 +3,7 @@
 //! Run with: `cargo nextest run --run-ignored only -E 'test(curseforge_live)'`
 //! (or `cargo test --test curseforge_live -- --ignored --nocapture`)
 //!
-//! Exercises the full Phase 9 chain end-to-end:
+//! Exercises the full CurseForge chain end-to-end:
 //!   search → get_mod → list_files → install_mod_into_instance → ledger assertions.
 //!
 //! Requires:
@@ -13,7 +13,7 @@
 //!     NOT assumed for CI test runs -- the runtime env var is the canonical
 //!     test-time secret).
 //!
-//! Skip behavior: per 09-RESEARCH.md §Open Questions Q10 (line 1346), missing
+//! Skip behavior: a missing
 //! `CURSEFORGE_API_KEY` results in `eprintln!` + early `return` (NOT panic).
 //! This protects CI from breaking when secrets rotate or the build host has
 //! no API key configured.
@@ -67,7 +67,7 @@ async fn live_install_downloadable_mod_fabric_1_20_4() {
     let mc = "1.20.4";
 
     // Pre-populate the manifest with a Fabric loader marker (we don't run
-    // Phase 6's install_loader pipeline; we just need the manifest to claim
+    // the install_loader pipeline; we just need the manifest to claim
     // Fabric so CurseForgeService computes modLoaderType=4 for queries).
     let mut m = InstanceManifest::new(slug.into(), slug.into(), mc.into());
     let loader_info = fabric_loader();

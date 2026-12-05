@@ -668,7 +668,7 @@ async fn test_uninstall_pack_removes_file_and_ledger() {
 
 // ─── Test 9 (bonus): Toggle shader pack returns ShaderToggleNotSupported ─────
 
-/// D-LOCK: toggle_pack_enabled on a shader pack must return
+/// toggle_pack_enabled on a shader pack must return
 /// PackError::ShaderToggleNotSupported. The file on disk is unchanged.
 #[tokio::test]
 async fn test_toggle_shader_pack_returns_shader_toggle_not_supported() {
@@ -865,7 +865,7 @@ async fn test_modrinth_install_oversized_file_rejected() {
 
 // ─── Test 12: Browser Enter-key install chain -- auto-pick latest stable ──────
 
-/// GAP-11-A regression test: pin the auto-pick behaviour of the
+/// Regression test: pin the auto-pick behaviour of the
 /// `Effect::FetchPackVersions` task chain that backs the pack browser
 /// Enter key.
 ///

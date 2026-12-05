@@ -3,15 +3,16 @@
 //! Run with: `cargo nextest run --run-ignored only -E 'test(modrinth_live)'`
 //! (or `cargo test --test modrinth_live -- --ignored --nocapture`)
 //!
-//! Exercises the full Phase 8 chain end-to-end:
+//! Exercises the full Modrinth chain end-to-end:
 //!   search → list_versions → resolve_dependencies → install_mod_into_instance
 //!   → ledger assertions → toggle disable → toggle re-enable → uninstall.
 //!
 //! Requires internet access (api.modrinth.com + cdn.modrinth.com).
 //!
-//! ASSUMPTION A2 from 08-RESEARCH.md verified live: the project User-Agent
-//! does not get blocked by Modrinth (test fails with 403 if A2 is wrong).
-//! ASSUMPTION A3 (Phase 8.1 GAP-8-A closure 2026-05-07): Continuity (project
+//! Verified live: the project User-Agent does not get blocked by Modrinth
+//! (the test fails with 403 otherwise).
+//!
+//! Fixture (2026-05-07): Continuity (project
 //! id `1IjD5062`, version `WMwDkIY8`) declares Fabric API (`P7dR8mSH`) as a
 //! required dep on 1.20.4 + fabric. Replaces the original Sodium fixture
 //! which declared zero deps and produced a false failure on a correct
@@ -29,8 +30,8 @@ use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
 #[ignore = "requires internet access -- see module docs"]
-// Renamed from `live_install_sodium_with_deps_fabric_1_20_4` as part of the
-// Phase 8.1 GAP-8-A closure (2026-05-07). Sodium's current Modrinth metadata
+// Renamed from `live_install_sodium_with_deps_fabric_1_20_4` (2026-05-07).
+// Sodium's current Modrinth metadata
 // declares zero dependencies, which made the original dep-resolve assertion
 // fail on a correct resolver. Continuity is the new dep-bearing root.
 async fn live_install_continuity_with_deps_fabric_1_20_4() {
@@ -43,7 +44,7 @@ async fn live_install_continuity_with_deps_fabric_1_20_4() {
     let slug = "live-continuity";
     let mc = "1.20.4";
 
-    // Pre-populate the manifest with Fabric loader marker (we don't run Phase 6's
+    // Pre-populate the manifest with Fabric loader marker (we don't run the
     // install_loader pipeline; we just need the manifest to claim Fabric so the
     // ModrinthService computes loaders=["fabric"] for Modrinth queries).
     let mut m = InstanceManifest::new(slug.into(), slug.into(), mc.into());

@@ -2,14 +2,14 @@
 //! packs and shader packs. Mirrors `src/mods/service.rs::ModrinthService`
 //! field-for-field with PackKind parametrization.
 //!
-//! Per CONTEXT.md D-LOCK module symmetry: ONE service for both pack kinds,
+//! ONE service for both pack kinds,
 //! parameterized by PackKind on every method.
 //!
-//! Pitfall 1: DO NOT delegate toggle/uninstall to `src/mods/ledger::toggle_enabled`
+//! DO NOT delegate toggle/uninstall to `src/mods/ledger::toggle_enabled`
 //! or `src/mods/ledger::uninstall` -- those functions hardcode the `mods/`
 //! subdirectory. We rebuild toggle + uninstall inline using `instance_packs_dir`.
 //!
-//! Pitfall 2: DO NOT call `is_safe_mod_filename` anywhere in this file.
+//! DO NOT call `is_safe_mod_filename` anywhere in this file.
 //! Packs are `.zip`, not `.jar`. Use `is_safe_pack_filename` exclusively.
 
 use std::collections::HashSet;
@@ -79,7 +79,7 @@ impl PackService {
     /// Construct a service from an already-built client.
     ///
     /// Used by unit tests with httpmock-injected base URLs and by integration
-    /// tests (plan 05) that exercise the full service stack against a mock server.
+    /// tests that exercise the full service stack against a mock server.
     pub fn with_client(client: ModrinthClient) -> Self {
         Self { client }
     }
@@ -90,10 +90,10 @@ impl PackService {
 
     /// Search Modrinth for packs of the given `kind`.
     ///
-    /// D-LOCK: NO loader filter for packs. Passes empty loaders slice so
+    /// NO loader filter for packs. Passes empty loaders slice so
     /// `search_facets` omits the `categories:` group entirely.
     ///
-    /// HIGH-1 invariant: project_type facet is emitted UNCONDITIONALLY,
+    /// Invariant: project_type facet is emitted UNCONDITIONALLY,
     /// even when `mc == None`, to prevent Modrinth returning mods mixed in.
     /// Uses `ModrinthClient::search_with_project_type` (not `search`) for
     /// this reason.
@@ -109,7 +109,7 @@ impl PackService {
         paths: Option<&AppPaths>,
         slug: Option<&str>,
     ) -> Result<Vec<ModrinthSearchHit>, PackError> {
-        // D-LOCK: empty loaders slice -- packs are not loader-specific.
+        // Empty loaders slice -- packs are not loader-specific.
         let mut hits = self
             .client
             .search_with_project_type(
@@ -144,7 +144,7 @@ impl PackService {
 
     /// List versions for a Modrinth project filtered only by MC version (no loader filter).
     ///
-    /// D-LOCK: packs are not loader-specific. Empty loaders slice passed so
+    /// Packs are not loader-specific. Empty loaders slice passed so
     /// `ModrinthClient::list_versions` emits no `loaders=` query param.
     #[tracing::instrument(skip_all, fields(project_id = %project_id, mc = ?mc, kind = ?kind))]
     pub async fn list_versions(
@@ -185,16 +185,16 @@ impl PackService {
 
     /// Download, verify, and install a Modrinth pack file into the instance.
     ///
-    /// Atomicity protocol (Pitfall 8): upsert_pack into ledger BEFORE rename so
+    /// Atomicity protocol: upsert_pack into ledger BEFORE rename so
     /// that a mid-rename crash leaves the ledger in the correct state.
     ///
-    /// Pitfall 2: uses `is_safe_pack_filename` (NOT `is_safe_mod_filename`).
+    /// Uses `is_safe_pack_filename` (NOT `is_safe_mod_filename`).
     /// Inlines a streaming download loop (NOT calling `download_one_with_hash_algo`
     /// which gates on `is_safe_mod_filename`).
     ///
-    /// SHA-1 verification per RESEARCH.md: Modrinth always carries sha1 on pack
+    /// SHA-1 verification: Modrinth always carries sha1 on pack
     /// files. SHA-1 is stored in `InstalledModRow.sha512` with `hash_algo = Sha1`
-    /// (historical-naming carve-out, Phase 9 precedent).
+    /// (historical-naming carve-out).
     #[tracing::instrument(skip_all, fields(slug = %slug, kind = ?kind))]
     #[allow(clippy::too_many_arguments)]
     pub async fn install_modrinth(
@@ -217,7 +217,7 @@ impl PackService {
             })
         })?;
 
-        // Step 2 (T-11-02-01): validate filename BEFORE any HTTP call.
+        // Step 2: validate filename BEFORE any HTTP call.
         // Modrinth pack uploads regularly include Minecraft formatting codes
         // (`§6`, `§r`) and bracket characters in filenames. Project them
         // through `sanitize_pack_filename` so legitimate uploads are not
@@ -235,14 +235,14 @@ impl PackService {
             }
         };
 
-        // Step 3 (T-11-02-02): validate URL (HTTPS-only; loopback for test).
+        // Step 3: validate URL (HTTPS-only; loopback for test).
         if !is_acceptable_pack_url(&file.url) {
             return Err(PackError::Modrinth(ModrinthError::FileNotDownloadable {
                 project_slug: format!("{} (non-https URL: {})", file.filename, file.url),
             }));
         }
 
-        // Step 4 (T-11-02-03): pre-send size cap check.
+        // Step 4: pre-send size cap check.
         if file.size > MAX_PACK_FILE_BYTES {
             return Err(PackError::FileTooLarge {
                 bytes: file.size,
@@ -268,12 +268,12 @@ impl PackService {
             p
         };
 
-        // Step 7 (Pitfall 3 -- old instances): ensure dest dir exists.
+        // Step 7 (old instances may lack it): ensure dest dir exists.
         tokio::fs::create_dir_all(paths.instance_packs_dir(slug, kind))
             .await
             .map_err(PackError::Io)?;
 
-        // Step 8: streaming download + SHA-1 verify (inline -- Pitfall 2).
+        // Step 8: streaming download + SHA-1 verify (inline).
         let resp = self
             .client
             .http()
@@ -300,7 +300,7 @@ impl PackService {
                 PackError::Modrinth(ModrinthError::Http(format!("body {}: {e}", file.url)))
             })?;
             bytes_done += chunk.len() as u64;
-            // T-11-02-03: mid-stream cap (defense in depth against tampered Content-Length).
+            // Mid-stream cap (defense in depth against tampered Content-Length).
             if bytes_done > MAX_PACK_FILE_BYTES {
                 return Err(PackError::FileTooLarge {
                     bytes: bytes_done,
@@ -325,7 +325,7 @@ impl PackService {
                 .await;
         }
 
-        // Step 9 (T-11-02-04): SHA-1 hash verify (case-insensitive, Pitfall 3).
+        // Step 9: SHA-1 hash verify (case-insensitive).
         let got = {
             use sha1::Digest as _;
             let mut h = Sha1::new();
@@ -367,7 +367,7 @@ impl PackService {
             installed_at,
         };
 
-        // Step 12 (Pitfall 8): upsert_pack BEFORE rename.
+        // Step 12: upsert_pack BEFORE rename.
         upsert_pack(paths, slug, row.clone()).await?;
 
         // Step 13: rename .tmp → final path.
@@ -407,11 +407,11 @@ impl PackService {
 
     /// Toggle a resource pack between enabled and disabled.
     ///
-    /// D-LOCK: shader packs have no enable/disable concept (Iris/OptiFine
+    /// Shader packs have no enable/disable concept (Iris/OptiFine
     /// manage shader selection in their own config). Returns
     /// `PackError::ShaderToggleNotSupported` for `PackKind::Shader`.
     ///
-    /// Pitfall 1: does NOT delegate to `src/mods/ledger::toggle_enabled` (which
+    /// Does NOT delegate to `src/mods/ledger::toggle_enabled` (which
     /// hardcodes the `mods/` subdirectory). Rebuilds toggle inline using
     /// `instance_packs_dir(slug, kind)`.
     #[tracing::instrument(skip_all, fields(slug = %slug, kind = ?kind, mod_id = %mod_id))]
@@ -422,7 +422,7 @@ impl PackService {
         mod_id: &str,
         kind: PackKind,
     ) -> Result<bool, PackError> {
-        // D-LOCK: shader packs have no enable/disable.
+        // Shader packs have no enable/disable.
         if kind == PackKind::Shader {
             return Err(PackError::ShaderToggleNotSupported { kind });
         }
@@ -438,14 +438,14 @@ impl PackService {
             .find(|m| m.mod_id == mod_id && m.kind == item_kind)
             .ok_or_else(|| PackError::Modrinth(ModrinthError::ModNotFound(mod_id.to_string())))?;
 
-        // V5: validate filename before building fs path.
+        // Validate filename before building fs path.
         if !is_safe_pack_filename(&row.file_name) {
             return Err(PackError::UnsafeFilename {
                 filename: row.file_name.clone(),
             });
         }
 
-        // Use instance_packs_dir (NOT mods_dir) -- Pitfall 1.
+        // Use instance_packs_dir (NOT mods_dir).
         let packs_dir = paths.instance_packs_dir(slug, kind);
         let (current_path, new_path) = if row.enabled {
             (
@@ -479,7 +479,7 @@ impl PackService {
     ///
     /// Defensive behavior: if the file is already missing (user manually
     /// deleted), drops the ledger row anyway (mirrors `src/mods/ledger::uninstall`
-    /// NotFound-tolerance, but uses `instance_packs_dir` -- Pitfall 1).
+    /// NotFound-tolerance, but uses `instance_packs_dir`).
     #[tracing::instrument(skip_all, fields(slug = %slug, kind = ?kind, mod_id = %mod_id))]
     pub async fn uninstall_pack(
         &self,
@@ -500,7 +500,7 @@ impl PackService {
             .ok_or_else(|| PackError::Modrinth(ModrinthError::ModNotFound(mod_id.to_string())))?
             .clone();
 
-        // Use instance_packs_dir (NOT mods_dir) -- Pitfall 1.
+        // Use instance_packs_dir (NOT mods_dir).
         let packs_dir = paths.instance_packs_dir(slug, kind);
         let target = if row.enabled {
             packs_dir.join(&row.file_name)
@@ -542,7 +542,7 @@ impl PackService {
 
     /// Fetch a full `ModrinthVersion` by version_id.
     ///
-    /// Delegates to `ModrinthClient::get_version`. Added in Plan 05 so live
+    /// Delegates to `ModrinthClient::get_version`. Exposed so live
     /// tests can resolve the full version object from a pinned version_id
     /// without going through the search → list_versions → select flow.
     #[tracing::instrument(skip_all, fields(version_id = %version_id))]
@@ -695,7 +695,7 @@ mod tests {
                     .find(|(k, _)| k == "facets")
                     .map(|(_, v)| urlencoding::decode(v).unwrap_or_default().into_owned())
                     .unwrap_or_default();
-                // Must have project_type but NO categories group (D-LOCK no loader)
+                // Must have project_type but NO categories group (no loader)
                 facets.contains("project_type:resourcepack") && !facets.contains("categories:")
             });
             then.status(200)
@@ -825,7 +825,7 @@ mod tests {
         assert!(entries[0].is_latest_stable);
     }
 
-    /// HIGH-1 regression pin: mc=None must still emit project_type facet.
+    /// Regression pin: mc=None must still emit project_type facet.
     /// Without this, ModrinthClient::search's `if mc.is_some() || !loaders.is_empty()`
     /// gate would suppress ALL facets (including project_type), causing Modrinth to
     /// return mods, modpacks, and shaders mixed into resource-pack results.
@@ -1018,7 +1018,7 @@ mod tests {
             )
             .await;
 
-        // Should fail with Sha512Mismatch (variant name preserved, Phase 9 carve-out).
+        // Should fail with Sha512Mismatch (variant name preserved, historical naming).
         assert!(
             matches!(
                 result,
@@ -1141,7 +1141,7 @@ mod tests {
     async fn test_install_modrinth_atomicity_upsert_before_rename() {
         // Simulate rename failure by pre-creating a directory at the final path.
         // After the failed install, the ledger row MUST still be present (upsert
-        // happened before rename -- Pitfall 8).
+        // happened before rename).
         let server = MockServer::start();
         let body = b"pack-data";
         let sha1 = sha1_of(body);

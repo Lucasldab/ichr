@@ -3,7 +3,7 @@
 //!
 //! Mirrors `src/loader/service.rs` (LoaderService) field-by-field. Will be held
 //! as `Arc<ModrinthService>` in `src/tui/run.rs` exactly like
-//! `Arc<LoaderService>` once 08-08 lands.
+//! `Arc<LoaderService>`.
 //!
 //! Every public async method carries `#[tracing::instrument(skip_all, fields(...))]`.
 //! Construction (`new`) is also instrumented.
@@ -30,7 +30,7 @@ use crate::mods::types::{
 use crate::persistence::paths::AppPaths;
 use crate::tasks::{JobId, TaskEvent};
 
-/// Re-export so consumers (08-08 run.rs) can reference one canonical const.
+/// Re-export so consumers (run.rs) can reference one canonical const.
 pub use crate::mods::installer::MOD_DOWNLOAD_CONCURRENCY as PARALLEL_DOWNLOAD_CAP;
 const _: usize = MOD_DOWNLOAD_CONCURRENCY; // tie alias to const so renames cascade
 
@@ -53,7 +53,7 @@ impl ModrinthService {
     /// tests under `tests/` that exercise the full service stack against a
     /// mock server. Promoted from `#[cfg(test)]` so external integration
     /// tests can reach it without env-var-based race-prone redirection
-    /// (08-09 Task 2 needs `ModrinthService` over a per-test `MockServer`).
+    /// (tests need `ModrinthService` over a per-test `MockServer`).
     pub fn with_client(client: ModrinthClient) -> Self {
         Self { client }
     }
@@ -76,7 +76,7 @@ impl ModrinthService {
         paths: Option<&AppPaths>,
         slug: Option<&str>,
     ) -> Result<Vec<ModrinthSearchHit>, ModrinthError> {
-        // Compute Modrinth loaders from the instance loader (Pitfall 2 expansion lives in filter.rs).
+        // Compute Modrinth loaders from the instance loader (Quilt expansion lives in filter.rs).
         let (loaders_strs, _gv) = match (loader, mc) {
             (Some(l), Some(m)) => modrinth_filter_for(Some(l), m),
             _ => (vec![], vec![]),
@@ -160,7 +160,7 @@ impl ModrinthService {
     /// Resolve the required dep graph for a chosen version.
     ///
     /// Builds the two fetch closures from the underlying client: latest-by-date
-    /// + version-from-id (Q2 path).
+    /// + version-from-id.
     #[tracing::instrument(
         skip_all,
         fields(slug = %slug, root_version_id = %root_version_id)
@@ -204,7 +204,7 @@ impl ModrinthService {
             async move { client.get_version(&version_id).await }
         };
 
-        // Title hydration closure (closes GAP-8-D). Called once after BFS to
+        // Title hydration closure. Called once after BFS to
         // batch-fetch (id, title) pairs so ResolvedDep.project_title surfaces
         // human-readable mod names in the dep-confirm modal + Installed Mods
         // List, instead of opaque project_ids.
@@ -235,8 +235,8 @@ impl ModrinthService {
     /// Install the root version + its required-and-not-already-satisfied deps.
     ///
     /// Progress flows through `progress_tx` as `TaskEvent::Progress` events;
-    /// 08-08 wires this into the existing `download_pane` (NOT a blocking modal --
-    /// UI-SPEC §11).
+    /// The TUI wires this into the existing `download_pane` (NOT a blocking
+    /// modal).
     ///
     /// `now_iso8601_utc` is sourced from `crate::domain::instance` (the same helper
     /// that stamps `InstanceManifest.created_at`). No new time-formatting code path.
@@ -570,7 +570,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_list_installed_mods_filters_out_packs() {
-        // GAP-11-B regression: list_installed_mods MUST NOT leak resource_pack
+        // Regression: list_installed_mods MUST NOT leak resource_pack
         // or shader rows into the InstalledModsList view. Without this filter,
         // pressing `e` on a pack row dispatched the mod-toggle path which
         // hardcodes mods/ subdir and silently failed.

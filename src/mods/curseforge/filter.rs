@@ -2,7 +2,7 @@
 //!
 //! Maps ichr's `LoaderInfo` to CurseForge's `ModLoaderType` integer enum.
 //!
-//! **Pitfall 4 (09-RESEARCH.md line 954) -- DO NOT confuse with Modrinth's
+//! **DO NOT confuse with Modrinth's
 //! string enum.** CurseForge's enum is:
 //!   1 = Forge
 //!   2 = Cauldron (legacy -- not in ichr's ModloaderKind)
@@ -16,10 +16,10 @@
 //! `["fabric","quilt","forge","neoforge"]` with no Cauldron/LiteLoader gap)
 //! will get LiteLoader-only results and an empty browser for modern MC.
 //!
-//! **Pitfall 6 (08-RESEARCH.md Quilt → fabric expansion) DOES NOT APPLY for
+//! **The Modrinth-style Quilt → fabric expansion DOES NOT APPLY for
 //! CurseForge.** The API has no "include both" mechanism. Quilt instances
 //! query modLoaderType=5 only; Quilt users wanting Fabric mods use the
-//! Modrinth browser (M keybind). Documented in 09-HUMAN-UAT step 12.
+//! Modrinth browser (M keybind).
 
 use crate::domain::instance::ModloaderKind;
 use crate::loader::types::LoaderInfo;
@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn test_quilt_returns_five_not_expanded_to_fabric() {
-        // Per 09-RESEARCH.md Pattern 3 lines 808-816 -- CurseForge has no
+        // CurseForge has no
         // "include both" mechanism, so Quilt instances query modLoaderType=5
         // ONLY (unlike Modrinth where Quilt expands to ["fabric", "quilt"]).
         let l = loader(ModloaderKind::Quilt);
@@ -89,7 +89,7 @@ mod tests {
     #[test]
     fn test_all_loaders_map_to_distinct_values() {
         // Regression guard against accidentally mapping two loaders to the
-        // same value (Pitfall 4 cascade).
+        // same value.
         let f = curseforge_loader_type(Some(&loader(ModloaderKind::Forge))).unwrap();
         let fa = curseforge_loader_type(Some(&loader(ModloaderKind::Fabric))).unwrap();
         let q = curseforge_loader_type(Some(&loader(ModloaderKind::Quilt))).unwrap();
