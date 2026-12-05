@@ -5,6 +5,7 @@
 use ichr::mojang::types::VersionEntry;
 use ichr::tasks::{JobId, TaskEvent};
 use ichr::tui::browser::{BrowserInput, SearchBrowser};
+use ichr::tui::jobs::{JobKey, JobKind};
 use ichr::tui::{update, Action, ActiveView, AppState, CreateStep, Effect, VersionFilter};
 
 // ---- Phase 1 tests (preserved) ---------------------------------------------
@@ -525,8 +526,8 @@ fn test_enter_on_running_is_noop() {
         ..AppState::default()
     };
     state
-        .running_instances
-        .insert("alpha".into(), CancellationToken::new());
+        .jobs
+        .start(JobKey::Launch("alpha".into()), CancellationToken::new());
     let effects = update(
         &mut state,
         Action::LaunchInstance {
@@ -543,7 +544,9 @@ fn test_enter_on_running_is_noop() {
 fn test_s_on_running_emits_kill_effect() {
     let mut state = AppState::default();
     let token = CancellationToken::new();
-    state.running_instances.insert("beta".into(), token.clone());
+    state
+        .jobs
+        .start(JobKey::Launch("beta".into()), token.clone());
     let effects = update(
         &mut state,
         Action::StopInstance {
@@ -559,7 +562,7 @@ fn test_s_on_running_emits_kill_effect() {
     // immediately so the running badge disappears on the next render, even before
     // the async launch task dispatches InstanceExited.
     assert!(
-        !state.running_instances.contains_key("beta"),
+        !state.jobs.is_running(&JobKey::Launch("beta".into())),
         "slug must be removed from running_instances on StopInstance (badge UX)"
     );
     assert!(
@@ -572,8 +575,8 @@ fn test_s_on_running_emits_kill_effect() {
 fn test_launch_failed_transitions_to_modal() {
     let mut state = AppState::default();
     state
-        .running_instances
-        .insert("gamma".into(), CancellationToken::new());
+        .jobs
+        .start(JobKey::Launch("gamma".into()), CancellationToken::new());
     let effects = update(
         &mut state,
         Action::LaunchFailed {
@@ -584,7 +587,7 @@ fn test_launch_failed_transitions_to_modal() {
     );
     assert!(effects.is_empty(), "LaunchFailed should produce no effects");
     assert!(
-        !state.running_instances.contains_key("gamma"),
+        !state.jobs.is_running(&JobKey::Launch("gamma".into())),
         "slug must be removed from running_instances after LaunchFailed"
     );
     let av = &state.active_view;
@@ -599,8 +602,8 @@ fn test_launch_failed_transitions_to_modal() {
 fn test_instance_exited_refreshes_list() {
     let mut state = AppState::default();
     state
-        .running_instances
-        .insert("delta".into(), CancellationToken::new());
+        .jobs
+        .start(JobKey::Launch("delta".into()), CancellationToken::new());
     let effects = update(
         &mut state,
         Action::InstanceExited {
@@ -609,7 +612,7 @@ fn test_instance_exited_refreshes_list() {
         },
     );
     assert!(
-        !state.running_instances.contains_key("delta"),
+        !state.jobs.is_running(&JobKey::Launch("delta".into())),
         "slug must be removed from running_instances after InstanceExited"
     );
     assert!(
@@ -621,7 +624,7 @@ fn test_instance_exited_refreshes_list() {
 #[test]
 fn test_launch_job_started_inserts_token() {
     let mut state = AppState::default();
-    assert!(!state.running_instances.contains_key("epsilon"));
+    assert!(!state.jobs.is_running(&JobKey::Launch("epsilon".into())));
     let token = CancellationToken::new();
     let effects = update(
         &mut state,
@@ -635,7 +638,7 @@ fn test_launch_job_started_inserts_token() {
         "LaunchJobStarted must produce no effects"
     );
     assert!(
-        state.running_instances.contains_key("epsilon"),
+        state.jobs.is_running(&JobKey::Launch("epsilon".into())),
         "LaunchJobStarted must insert slug into running_instances"
     );
 }
@@ -651,8 +654,8 @@ fn test_d_on_running_is_noop() {
         ..AppState::default()
     };
     state
-        .running_instances
-        .insert("zeta".into(), CancellationToken::new());
+        .jobs
+        .start(JobKey::Launch("zeta".into()), CancellationToken::new());
 
     let ev = CtEvent::Key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE));
     let action = map_event_pub(ev, &state);
@@ -835,8 +838,8 @@ fn test_j_on_running_instance_is_noop() {
         ..AppState::default()
     };
     state
-        .running_instances
-        .insert("alpha".into(), CancellationToken::new());
+        .jobs
+        .start(JobKey::Launch("alpha".into()), CancellationToken::new());
 
     let ev = CtEvent::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
     let action = map_event_pub(ev, &state);
@@ -1074,8 +1077,8 @@ fn test_uppercase_L_on_instance_list_opens_loader_picker() {
 #[allow(non_snake_case)]
 fn test_uppercase_L_on_running_instance_is_noop() {
     let mut s = state_with_one_instance("ti", "1.21.4");
-    s.running_instances
-        .insert("ti".into(), CancellationToken::new());
+    s.jobs
+        .start(JobKey::Launch("ti".into()), CancellationToken::new());
     let action = map_event_pub(key_l(), &s);
     assert!(action.is_none(), "L on a running instance should be no-op");
 }
@@ -1084,8 +1087,8 @@ fn test_uppercase_L_on_running_instance_is_noop() {
 #[allow(non_snake_case)]
 fn test_uppercase_L_blocked_when_loader_install_in_flight() {
     let mut s = state_with_one_instance("ti", "1.21.4");
-    s.running_loader_installs
-        .insert("ti".into(), CancellationToken::new());
+    s.jobs
+        .start(JobKey::Loader("ti".into()), CancellationToken::new());
     let action = map_event_pub(key_l(), &s);
     assert!(
         action.is_none(),
@@ -1153,10 +1156,10 @@ fn test_loader_install_progress_action_updates_modal_fields() {
 #[test]
 fn test_loader_installed_clears_token_and_emits_fetch_instances() {
     let mut s = AppState::default();
-    s.running_loader_installs
-        .insert("ti".into(), CancellationToken::new());
+    s.jobs
+        .start(JobKey::Loader("ti".into()), CancellationToken::new());
     let effects = update(&mut s, Action::LoaderInstalled { slug: "ti".into() });
-    assert!(s.running_loader_installs.is_empty());
+    assert!(s.jobs.none_of(JobKind::Loader));
     assert!(matches!(s.active_view, ActiveView::InstanceList { .. }));
     assert!(effects.iter().any(|e| matches!(e, Effect::FetchInstances)));
 }
@@ -1164,8 +1167,8 @@ fn test_loader_installed_clears_token_and_emits_fetch_instances() {
 #[test]
 fn test_loader_install_failed_routes_to_failed_modal() {
     let mut s = AppState::default();
-    s.running_loader_installs
-        .insert("ti".into(), CancellationToken::new());
+    s.jobs
+        .start(JobKey::Loader("ti".into()), CancellationToken::new());
     let _ = update(
         &mut s,
         Action::LoaderInstallFailed {
@@ -1176,7 +1179,7 @@ fn test_loader_install_failed_routes_to_failed_modal() {
             log_tail: "GET ...".into(),
         },
     );
-    assert!(s.running_loader_installs.is_empty());
+    assert!(s.jobs.none_of(JobKind::Loader));
     assert!(matches!(
         s.active_view,
         ActiveView::LoaderInstallFailedModal { .. }
@@ -1238,7 +1241,7 @@ fn test_confirm_loader_switch_to_quilt_emits_install_effect() {
 fn test_cancel_loader_install_cancels_token_and_returns_to_list() {
     let mut s = AppState::default();
     let t = CancellationToken::new();
-    s.running_loader_installs.insert("ti".into(), t.clone());
+    s.jobs.start(JobKey::Loader("ti".into()), t.clone());
     s.active_view = ActiveView::LoaderInstallProgressModal {
         slug: "ti".into(),
         loader: LoaderType::Fabric,
@@ -1253,7 +1256,7 @@ fn test_cancel_loader_install_cancels_token_and_returns_to_list() {
     };
     let effects = update(&mut s, Action::CancelLoaderInstall { slug: "ti".into() });
     assert!(t.is_cancelled());
-    assert!(s.running_loader_installs.is_empty());
+    assert!(s.jobs.none_of(JobKind::Loader));
     assert!(matches!(s.active_view, ActiveView::InstanceList { .. }));
     assert!(matches!(
         effects.as_slice(),
@@ -1370,8 +1373,8 @@ fn test_open_mod_browser_blocked_when_install_in_flight() {
     // Pitfall 8 -- T-08-07-01.
     let mut state = make_state_with_one_instance("foo", "1.20.4");
     state
-        .running_mod_jobs
-        .insert("foo".into(), CancellationToken::new());
+        .jobs
+        .start(JobKey::Mod("foo".into()), CancellationToken::new());
     let prev_active_view_marker = matches!(state.active_view, ActiveView::InstanceList { .. });
     assert!(
         prev_active_view_marker,
@@ -1589,8 +1592,8 @@ fn test_install_failed_routes_to_failed_modal_with_return_to() {
         ..SearchBrowser::new("foo")
     });
     state
-        .running_mod_jobs
-        .insert("foo".into(), CancellationToken::new());
+        .jobs
+        .start(JobKey::Mod("foo".into()), CancellationToken::new());
     let _ = update(
         &mut state,
         Action::ModInstallFailed {
@@ -1601,7 +1604,7 @@ fn test_install_failed_routes_to_failed_modal_with_return_to() {
             log_tail: "GET /...".into(),
         },
     );
-    assert!(state.running_mod_jobs.is_empty());
+    assert!(state.jobs.none_of(JobKind::Mod));
     match &state.active_view {
         ActiveView::ModInstallFailedModal { return_to, .. } => {
             assert_eq!(*return_to, ModInstallFailedReturnTo::ModBrowser);
@@ -1760,8 +1763,8 @@ fn test_uppercase_M_on_instance_list_blocked_when_install_in_flight() {
     // Pitfall 8 (defense in depth at the keymap layer).
     let mut state = instance_list_state_with("alpha", "1.20.4");
     state
-        .running_mod_jobs
-        .insert("alpha".into(), CancellationToken::new());
+        .jobs
+        .start(JobKey::Mod("alpha".into()), CancellationToken::new());
     let ev = CtEvent::Key(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::NONE));
     assert!(
         map_event_pub(ev, &state).is_none(),
@@ -1951,8 +1954,8 @@ fn test_cf_open_blocked_while_install_in_flight_on_same_instance() {
     // Pitfall 8 inheritance from Phase 8 -- running_mod_jobs is the
     // source-agnostic per-instance install lock.
     let mut s = cf_state(true);
-    s.running_mod_jobs
-        .insert("x".into(), CancellationToken::new());
+    s.jobs
+        .start(JobKey::Mod("x".into()), CancellationToken::new());
     let effects = update(&mut s, Action::OpenCfBrowser { slug: "x".into() });
     assert!(
         !matches!(s.active_view, ActiveView::CfBrowser(_)),
@@ -2081,8 +2084,8 @@ fn test_cf_file_picker_confirm_blocked_while_install_in_flight() {
     // Pitfall 8 guard -- even with an open file picker, install-in-flight on
     // the same instance must silently no-op.
     let mut s = cf_state(true);
-    s.running_mod_jobs
-        .insert("x".into(), CancellationToken::new());
+    s.jobs
+        .start(JobKey::Mod("x".into()), CancellationToken::new());
     s.active_view = ActiveView::CfFilePickerModal {
         slug: "x".into(),
         mod_detail: cf_project_detail(1, "sodium"),
@@ -2161,7 +2164,7 @@ fn test_cf_mod_install_started_inserts_running_mod_job_and_cf_mod_installed_remo
         },
     );
     assert!(
-        s.running_mod_jobs.contains_key("x"),
+        s.jobs.is_running(&JobKey::Mod("x".into())),
         "CfModInstallStarted must insert into running_mod_jobs"
     );
     let _ = update(
@@ -2172,7 +2175,7 @@ fn test_cf_mod_install_started_inserts_running_mod_job_and_cf_mod_installed_remo
         },
     );
     assert!(
-        !s.running_mod_jobs.contains_key("x"),
+        !s.jobs.is_running(&JobKey::Mod("x".into())),
         "CfModInstalled must remove the running_mod_jobs entry"
     );
 }
@@ -2479,7 +2482,7 @@ fn test_modpack_import_started_transitions_to_progress_modal_and_records_token()
         s.active_view
     );
     assert!(
-        s.running_modpack_imports.contains_key("test-pack"),
+        s.jobs.is_running(&JobKey::Modpack("test-pack".into())),
         "token must be recorded in running_modpack_imports"
     );
 }
@@ -2501,7 +2504,7 @@ fn test_modpack_import_progress_updates_modal_step_label() {
         },
         ..AppState::default()
     };
-    s.running_modpack_imports.insert("test-pack".into(), token);
+    s.jobs.start(JobKey::Modpack("test-pack".into()), token);
     update(
         &mut s,
         Action::ModpackImportProgress {
@@ -2543,7 +2546,7 @@ fn test_cancel_modpack_import_calls_token_cancel_and_returns_to_instance_list() 
         },
         ..AppState::default()
     };
-    s.running_modpack_imports.insert("test-pack".into(), token);
+    s.jobs.start(JobKey::Modpack("test-pack".into()), token);
 
     let effects = update(&mut s, Action::CancelModpackImport);
 
@@ -2557,7 +2560,7 @@ fn test_cancel_modpack_import_calls_token_cancel_and_returns_to_instance_list() 
         s.active_view
     );
     assert!(
-        s.running_modpack_imports.is_empty(),
+        s.jobs.none_of(JobKind::Modpack),
         "running_modpack_imports must be empty after cancel"
     );
     assert!(
@@ -2585,7 +2588,7 @@ fn test_modpack_imported_clears_state_and_emits_fetch_instances() {
         },
         ..AppState::default()
     };
-    s.running_modpack_imports.insert("test-pack".into(), token);
+    s.jobs.start(JobKey::Modpack("test-pack".into()), token);
 
     let effects = update(
         &mut s,
@@ -2600,7 +2603,7 @@ fn test_modpack_imported_clears_state_and_emits_fetch_instances() {
         s.active_view
     );
     assert!(
-        s.running_modpack_imports.is_empty(),
+        s.jobs.none_of(JobKind::Modpack),
         "running_modpack_imports must be empty after import succeeded"
     );
     assert!(
@@ -2656,7 +2659,7 @@ fn test_modpack_import_cancelled_clears_running_imports_and_returns_to_instance_
         ..AppState::default()
     };
     // Pre-populate with a real slug (as if ModpackImportStarted had fired)
-    s.running_modpack_imports.insert("real-slug".into(), token);
+    s.jobs.start(JobKey::Modpack("real-slug".into()), token);
 
     let effects = update(&mut s, Action::ModpackImportCancelled);
 
@@ -2669,7 +2672,7 @@ fn test_modpack_import_cancelled_clears_running_imports_and_returns_to_instance_
 
     // HIGH-2: running_modpack_imports must be empty regardless of which slug was assigned
     assert!(
-        s.running_modpack_imports.is_empty(),
+        s.jobs.none_of(JobKind::Modpack),
         "running_modpack_imports must be cleared by ModpackImportCancelled"
     );
 
@@ -2852,8 +2855,8 @@ fn test_lowercase_s_running_still_stops_instance() {
     use ratatui::crossterm::event::{Event as CtEvent, KeyCode, KeyEvent, KeyModifiers};
 
     let mut s = pack_instance_state("foo");
-    s.running_instances
-        .insert("foo".into(), CancellationToken::new());
+    s.jobs
+        .start(JobKey::Launch("foo".into()), CancellationToken::new());
     let ev = CtEvent::Key(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::NONE));
     let action = map_event_pub(ev, &s);
     assert!(
@@ -3297,12 +3300,14 @@ fn test_pack_browser_search_loaded_with_mismatched_kind_does_not_overwrite() {
 #[test]
 fn test_pack_installed_action_clears_running_pack_jobs_entry() {
     let mut s = AppState::default();
-    s.running_pack_jobs
-        .insert(("foo".into(), PackKind::Resource), CancellationToken::new());
-    assert_eq!(
-        s.running_pack_jobs.len(),
-        1,
-        "precondition: one entry in running_pack_jobs"
+    s.jobs.start(
+        JobKey::Pack("foo".into(), PackKind::Resource),
+        CancellationToken::new(),
+    );
+    assert!(
+        s.jobs
+            .is_running(&JobKey::Pack("foo".into(), PackKind::Resource)),
+        "precondition: the pack job is running"
     );
     let _ = update(
         &mut s,
@@ -3312,7 +3317,7 @@ fn test_pack_installed_action_clears_running_pack_jobs_entry() {
         },
     );
     assert!(
-        s.running_pack_jobs.is_empty(),
+        s.jobs.none_of(JobKind::Pack),
         "PackInstalled should clear the running_pack_jobs entry"
     );
 }

@@ -6,7 +6,7 @@
 //! completions (ManifestLoaded, InstancesLoaded, VersionInstalled, ...).
 //! Phase 3 adds the launch lifecycle (LaunchInstance, LaunchJobStarted,
 //! InstanceLaunched, InstanceExited, LaunchFailed, StopInstance), the
-//! running_instances map (slug to CancellationToken), and LaunchFailedModal.
+//! launch jobs (slug to CancellationToken), and LaunchFailedModal.
 //! Phase 4 adds Microsoft account management (AccountsList, AddAccountDeviceCode,
 //! AccountAuthFailed views) and the MSA launch integration via AuthContext.
 //! Phase 5 adds the Java picker modal (JavaPickerModal view, OpenJavaPicker,
@@ -34,6 +34,7 @@ use crate::mojang::types::VersionEntry;
 use crate::packs::kind::PackKind;
 use crate::tasks::{JobId, TaskEvent};
 use crate::tui::browser::{BrowserInput, BrowserOutcome, SearchBrowser};
+use crate::tui::jobs::{JobKey, JobKind, Jobs};
 
 /// Browser state for Modrinth mods.
 pub type ModSearchBrowser = SearchBrowser<ModrinthSearchHit, ModrinthProjectDetail>;
@@ -375,42 +376,20 @@ pub struct AppState {
     pub arch: Option<Arch>,
     pub os: Option<OsName>,
     pub last_error: Option<String>,
-    /// Tracks slug → CancellationToken for every currently-running launch job.
-    /// Populated by Action::LaunchJobStarted; cleared by InstanceExited / LaunchFailed.
-    pub running_instances: HashMap<String, CancellationToken>,
-    /// Tracks slug → CancellationToken for in-progress loader installs.
-    /// Populated by Action::LoaderInstallStarted; cleared by
-    /// LoaderInstalled / LoaderInstallFailed (mirrors `running_instances`).
-    pub running_loader_installs: HashMap<String, CancellationToken>,
-    /// Tracks slug → CancellationToken for in-progress mod installs.
-    /// Pitfall 8 (08-RESEARCH.md §Pitfall 8): a second `M` keybind on the same
-    /// instance is silently rejected while a previous mod install is in flight.
-    /// Populated by Action::ModInstallStarted; cleared by ModInstalled /
-    /// ModInstallFailed (mirrors `running_loader_installs`).
-    pub running_mod_jobs: HashMap<String, CancellationToken>,
+    /// Background jobs (launches, loader / mod / pack installs, modpack
+    /// imports, account sign-in) and their cancellation tokens. See
+    /// [`crate::tui::jobs`].
+    pub jobs: Jobs,
     /// Persisted list of Microsoft accounts.
     pub accounts: Vec<Account>,
     /// id of the currently-active account, if any. Drives whether
     /// Effect::LaunchInstance builds AuthContext::Msa or Offline.
     pub active_account_id: Option<String>,
-    /// Cancellation token for the currently-active
-    /// start_device_code_auth job. Cleared on Completion/Failure/Cancel.
-    pub add_account_cancel: Option<CancellationToken>,
     /// Phase 9 (MOD-03): true iff a CurseForge API key was resolved at startup.
     /// Set by 09-07 in `run.rs` from `cf_service.api_key_present()`. Read by
     /// the `OpenCfBrowser` arm to silently no-op the F keybind when no key is
     /// configured (Pitfall 1 surface -- 09-RESEARCH.md §"Keybind guard").
     pub cf_api_key_present: bool,
-    /// Phase 10: tracks slug → CancellationToken for an in-progress modpack import.
-    /// Single-entry in v1 (only one modpack import runs at a time); HashMap shape
-    /// retained for future-compat with parallel imports.
-    /// Populated by Action::ModpackImportStarted; cleared by ModpackImported /
-    /// ModpackImportCancelled / ModpackImportFailed.
-    pub running_modpack_imports: HashMap<String, CancellationToken>,
-    /// Phase 11: tracks (slug, kind) → CancellationToken for in-progress pack installs.
-    /// Populated by Effect::DropInstallPack / InstallPackFromModrinth;
-    /// cleared by Action::PackInstalled / PackInstallFailed / PackDropFailed.
-    pub running_pack_jobs: HashMap<(String, PackKind), CancellationToken>,
     /// Per-instance set of installed Modrinth project_ids (mods).
     /// Source of truth for stamping `already_installed` on ModBrowser results
     /// independent of the search/install timing race. Refreshed from the ledger
@@ -523,7 +502,7 @@ pub enum Action {
     },
     CancelAddAccount,
     /// Internal -- stores the CancellationToken created by execute_effects for
-    /// the device-code auth task into state.add_account_cancel.
+    /// the device-code auth task into state.jobs under `JobKey::AddAccount`.
     AddAccountTokenCreated(CancellationToken),
 
     // Phase 5: Java picker
@@ -582,7 +561,7 @@ pub enum Action {
     /// Dismiss the loader version picker and return to loader picker.
     LoaderVersionPickerCancel,
     /// Internal -- emitted by execute_effects inside the spawned task body BEFORE
-    /// calling install_loader. Inserts the CancellationToken into running_loader_installs.
+    /// calling install_loader. Inserts the CancellationToken into `jobs` as `JobKey::Loader`.
     LoaderInstallStarted {
         slug: String,
         token: CancellationToken,
@@ -630,7 +609,7 @@ pub enum Action {
         slug: String,
     },
     /// Internal -- emitted by execute_effects inside the spawned task body BEFORE
-    /// calling launch_instance. Inserts the CancellationToken into running_instances.
+    /// calling launch_instance. Inserts the CancellationToken into `jobs` as `JobKey::Launch`.
     LaunchJobStarted {
         slug: String,
         token: CancellationToken,
@@ -680,7 +659,7 @@ pub enum Action {
     // Mod browser
     /// `M` keybind on InstanceList -- opens the Modrinth mod browser for the
     /// given instance. Pitfall 8 guard: silent no-op if a previous mod install
-    /// for this slug is still in flight (`state.running_mod_jobs.contains_key`).
+    /// for this slug is still in flight (`state.jobs.is_running`).
     OpenModBrowser {
         slug: String,
     },
@@ -737,21 +716,21 @@ pub enum Action {
 
     // Install lifecycle
     /// Internal -- emitted by execute_effects inside the spawned task body BEFORE
-    /// the install begins. Inserts the CancellationToken into running_mod_jobs.
+    /// the install begins. Inserts the CancellationToken into `jobs` as `JobKey::Mod`.
     /// Mirrors `LoaderInstallStarted`.
     ModInstallStarted {
         slug: String,
         project_id: String,
         token: CancellationToken,
     },
-    /// Install completed successfully -- clears running_mod_jobs row AND walks the
+    /// Install completed successfully -- clears the mod job AND walks the
     /// open ModBrowser results (if any) to stamp `already_installed = true` for
     /// the matching `project_id` (Pitfall 10 fix).
     ModInstalled {
         slug: String,
         project_id: String,
     },
-    /// Install failed -- clears running_mod_jobs row, transitions to the failed modal.
+    /// Install failed -- clears the mod job, transitions to the failed modal.
     ModInstallFailed {
         slug: String,
         mod_title: String,
@@ -803,7 +782,7 @@ pub enum Action {
     // ── Phase 9 (CurseForge Integration) -- see 09-RESEARCH.md §TUI Integration Plumbing ──
     /// `F` keybind on InstanceList -- opens the CurseForge mod browser for the
     /// given instance. Pitfall 1 guard: silent no-op when `cf_api_key_present == false`.
-    /// Pitfall 8 guard: silent no-op when `running_mod_jobs.contains_key(&slug)`.
+    /// Pitfall 8 guard: silent no-op when `jobs.is_running(&JobKey::Mod(slug))`.
     OpenCfBrowser {
         slug: String,
     },
@@ -834,23 +813,23 @@ pub enum Action {
     /// Move the highlighted file in the CfFilePickerModal (saturating).
     CfFilePickerMove(i32),
     /// Enter on a CfFilePickerModal row -- emits `Effect::InstallCfMod`.
-    /// Pitfall 8 guard: silent no-op when `running_mod_jobs.contains_key(&slug)`.
+    /// Pitfall 8 guard: silent no-op when `jobs.is_running(&JobKey::Mod(slug))`.
     CfFilePickerConfirm,
     /// Internal -- emitted by execute_effects (09-07) inside the spawned task body
     /// BEFORE install_mod_into_instance begins. Inserts the CancellationToken
-    /// into `running_mod_jobs` (single-mutation point shared with Phase 8).
+    /// into `jobs` (`JobKey::Mod`) (single-mutation point shared with Phase 8).
     CfModInstallStarted {
         slug: String,
         mod_id: u64,
         file_id: u64,
         token: CancellationToken,
     },
-    /// Install completed successfully -- clears `running_mod_jobs[&slug]`.
+    /// Install completed successfully -- clears the `JobKey::Mod(slug)` job.
     CfModInstalled {
         slug: String,
         mod_id: u64,
     },
-    /// Install failed -- clears `running_mod_jobs[&slug]`, transitions to
+    /// Install failed -- clears the `JobKey::Mod(slug)` job, transitions to
     /// `CfInstallFailedModal`. `web_url` is `Some(url)` for FileNotDownloadable
     /// (the load-bearing UX path per MOD-04).
     CfModInstallFailed {
@@ -878,7 +857,7 @@ pub enum Action {
     /// User pressed Esc in the path-input modal -- cancels without importing.
     ImportPathCancel,
     /// Internal -- emitted by the spawned task BEFORE calling import_mrpack.
-    /// Inserts the CancellationToken into running_modpack_imports and transitions
+    /// Inserts the CancellationToken into `jobs` as `JobKey::Modpack` and transitions
     /// ActiveView to ModpackImportProgressModal.
     ModpackImportStarted {
         slug: String,
@@ -893,17 +872,17 @@ pub enum Action {
         bytes_done: u64,
         bytes_total: u64,
     },
-    /// Import completed successfully -- clears running_modpack_imports[slug],
+    /// Import completed successfully -- clears the modpack job,
     /// transitions to InstanceList, emits Effect::FetchInstances.
     ModpackImported {
         slug: String,
     },
     /// Dispatched by the Effect-spawned task when ModpackError::Cancelled bubbles up.
     /// Distinct from ModpackImported so the update arm can `clear()` the
-    /// running_modpack_imports map without needing to know the resolved slug (which
+    /// modpack jobs without needing to know the resolved slug (which
     /// the spawned task may not have if cancel preceded create_instance).
     ModpackImportCancelled,
-    /// Import failed -- clears running_modpack_imports, transitions to ModpackImportFailedModal.
+    /// Import failed -- clears `JobKey::Modpack` jobs, transitions to ModpackImportFailedModal.
     ModpackImportFailed {
         modpack_name: String,
         error: String,
@@ -1681,9 +1660,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![Effect::FetchAccounts]
         }
         Action::CloseAccounts => {
-            if let Some(tok) = state.add_account_cancel.take() {
-                tok.cancel();
-            }
+            state.jobs.cancel(&JobKey::AddAccount);
             state.active_view = ActiveView::default();
             vec![]
         }
@@ -1715,7 +1692,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
         Action::AccountAdded { account } => {
-            state.add_account_cancel = None;
+            state.jobs.finish(&JobKey::AddAccount);
             if account.is_active {
                 state.active_account_id = Some(account.id.clone());
             }
@@ -1728,7 +1705,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![Effect::FetchAccounts]
         }
         Action::AccountAuthFailed { reason } => {
-            state.add_account_cancel = None;
+            state.jobs.finish(&JobKey::AddAccount);
             state.active_view = ActiveView::AccountAuthFailed { reason };
             vec![]
         }
@@ -1747,20 +1724,18 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![Effect::ActivateAccount { id }]
         }
         Action::CancelAddAccount => {
-            if let Some(tok) = state.add_account_cancel.take() {
-                tok.cancel();
-            }
+            state.jobs.cancel(&JobKey::AddAccount);
             state.active_view = ActiveView::AccountsList { selected: 0 };
             vec![]
         }
         Action::AddAccountTokenCreated(token) => {
-            state.add_account_cancel = Some(token);
+            state.jobs.start(JobKey::AddAccount, token);
             vec![]
         }
 
         // Phase 3: launch lifecycle
         Action::LaunchInstance { slug } => {
-            if state.running_instances.contains_key(&slug) {
+            if state.jobs.is_running(&JobKey::Launch(slug.clone())) {
                 // Belt-and-suspenders: already running, no-op (T-03-05-01).
                 vec![]
             } else {
@@ -1781,7 +1756,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             }
         }
         Action::LaunchJobStarted { slug, token } => {
-            state.running_instances.insert(slug, token);
+            state.jobs.start(JobKey::Launch(slug), token);
             vec![]
         }
         Action::InstanceLaunched { slug: _ } => {
@@ -1792,7 +1767,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             slug,
             duration_ms: _,
         } => {
-            state.running_instances.remove(&slug);
+            state.jobs.finish(&JobKey::Launch(slug.clone()));
             vec![Effect::FetchInstances]
         }
         Action::LaunchFailed {
@@ -1800,7 +1775,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             error,
             log_tail,
         } => {
-            state.running_instances.remove(&slug);
+            state.jobs.finish(&JobKey::Launch(slug.clone()));
             state.active_view = ActiveView::LaunchFailedModal {
                 slug,
                 error,
@@ -1811,7 +1786,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         // Phase 5: Java picker
         Action::OpenJavaPicker { slug } => {
             // Block picker for running instances (can't change java mid-game).
-            if state.running_instances.contains_key(&slug) {
+            if state.jobs.is_running(&JobKey::Launch(slug.clone())) {
                 return vec![];
             }
             state.active_view = ActiveView::JavaPickerModal {
@@ -1888,7 +1863,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         // Phase 6: Loader picker arms
         Action::OpenLoaderPicker { slug } => {
             // T-06-16: block picker if instance is running.
-            if state.running_instances.contains_key(&slug) {
+            if state.jobs.is_running(&JobKey::Launch(slug.clone())) {
                 return vec![];
             }
             state.active_view = ActiveView::LoaderPickerModal { slug, selected: 0 };
@@ -2246,7 +2221,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
         Action::LoaderInstallStarted { slug, token } => {
-            state.running_loader_installs.insert(slug, token);
+            state.jobs.start(JobKey::Loader(slug), token);
             vec![]
         }
         Action::LoaderInstallProgress {
@@ -2297,7 +2272,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
         Action::LoaderInstalled { slug } => {
-            state.running_loader_installs.remove(&slug);
+            state.jobs.finish(&JobKey::Loader(slug.clone()));
             state.active_view = ActiveView::default();
             vec![Effect::FetchInstances]
         }
@@ -2308,7 +2283,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             error,
             log_tail,
         } => {
-            state.running_loader_installs.remove(&slug);
+            state.jobs.finish(&JobKey::Loader(slug.clone()));
             state.active_view = ActiveView::LoaderInstallFailedModal {
                 slug,
                 loader,
@@ -2319,9 +2294,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![]
         }
         Action::CancelLoaderInstall { slug } => {
-            if let Some(token) = state.running_loader_installs.remove(&slug) {
-                token.cancel();
-            }
+            state.jobs.cancel(&JobKey::Loader(slug.clone()));
             state.active_view = ActiveView::default();
             vec![Effect::CancelLoaderInstall { slug }]
         }
@@ -2391,7 +2364,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             // mod install for this instance is still in flight. The user is not
             // shown an error -- just nothing happens. Tested by
             // `test_open_mod_browser_blocked_when_install_in_flight`.
-            if state.running_mod_jobs.contains_key(&slug) {
+            if state.jobs.is_running(&JobKey::Mod(slug.clone())) {
                 return vec![];
             }
             vec![
@@ -2660,7 +2633,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             project_id: _,
             token,
         } => {
-            state.running_mod_jobs.insert(slug.clone(), token);
+            state.jobs.start(JobKey::Mod(slug.clone()), token);
             // Transition active_view back to ModBrowser so the user can browse
             // more while the install runs in the background (UI-SPEC §11).
             // mc/loader from the instance.
@@ -2668,7 +2641,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
 
         Action::ModInstalled { slug, project_id } => {
-            state.running_mod_jobs.remove(&slug);
+            state.jobs.finish(&JobKey::Mod(slug.clone()));
             // Update authoritative installed-set first so any subsequent
             // ModBrowserSearchLoaded (e.g. user re-searches) sees the new
             // membership. Closes the install/search race that previously
@@ -2706,7 +2679,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             error,
             log_tail,
         } => {
-            state.running_mod_jobs.remove(&slug);
+            state.jobs.finish(&JobKey::Mod(slug.clone()));
             // Compute return_to from current active_view (per UI-SPEC line 626).
             let return_to = match &state.active_view {
                 ActiveView::ModBrowser(_) => ModInstallFailedReturnTo::ModBrowser,
@@ -2956,9 +2929,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             // next render. The async launch task will later dispatch
             // Action::InstanceExited; the arm is idempotent (remove of an absent
             // slug is a no-op), so the double-path is safe.
-            if let Some(token) = state.running_instances.remove(&slug) {
-                token.cancel();
-            }
+            state.jobs.cancel(&JobKey::Launch(slug.clone()));
             vec![Effect::KillProcess { slug }]
         }
 
@@ -2973,9 +2944,9 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             if !state.cf_api_key_present {
                 return vec![];
             }
-            // Pitfall 8 inheritance from Phase 8 (running_mod_jobs is the
+            // Pitfall 8 inheritance from Phase 8 (`JobKey::Mod` jobs is the
             // source-agnostic per-instance install lock).
-            if state.running_mod_jobs.contains_key(&slug) {
+            if state.jobs.is_running(&JobKey::Mod(slug.clone())) {
                 return vec![];
             }
             let b = SearchBrowser::new(slug);
@@ -3063,7 +3034,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
 
         Action::CfFilePickerConfirm => {
             // Pitfall 8 guard: silent no-op when an install is already in flight
-            // on this instance (running_mod_jobs is shared with Phase 8).
+            // on this instance (`JobKey::Mod` jobs is shared with Phase 8).
             let captured = match &state.active_view {
                 ActiveView::CfFilePickerModal {
                     slug,
@@ -3071,7 +3042,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                     files,
                     selected,
                 } => {
-                    if state.running_mod_jobs.contains_key(slug) {
+                    if state.jobs.is_running(&JobKey::Mod(slug.clone())) {
                         return vec![];
                     }
                     files
@@ -3096,14 +3067,14 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             file_id: _,
             token,
         } => {
-            // Single-mutation-point invariant for running_mod_jobs (insert site).
-            state.running_mod_jobs.insert(slug, token);
+            // Single-mutation-point invariant for `JobKey::Mod` jobs (insert site).
+            state.jobs.start(JobKey::Mod(slug), token);
             vec![]
         }
 
         Action::CfModInstalled { slug, mod_id: _ } => {
-            // Single-mutation-point invariant for running_mod_jobs (remove site #1).
-            state.running_mod_jobs.remove(&slug);
+            // Single-mutation-point invariant for `JobKey::Mod` jobs (remove site #1).
+            state.jobs.finish(&JobKey::Mod(slug.clone()));
             // If user is still on the file picker for this slug, return to the
             // instance list (matches Phase 8 install-completed UX).
             if let ActiveView::CfFilePickerModal { slug: cur_slug, .. } = &state.active_view {
@@ -3121,8 +3092,8 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             error,
             web_url,
         } => {
-            // Single-mutation-point invariant for running_mod_jobs (remove site #2).
-            state.running_mod_jobs.remove(&slug);
+            // Single-mutation-point invariant for `JobKey::Mod` jobs (remove site #2).
+            state.jobs.finish(&JobKey::Mod(slug.clone()));
             state.active_view = ActiveView::CfInstallFailedModal {
                 slug,
                 mod_title,
@@ -3208,7 +3179,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             modpack_name,
             token,
         } => {
-            state.running_modpack_imports.insert(slug.clone(), token);
+            state.jobs.start(JobKey::Modpack(slug.clone()), token);
             state.active_view = ActiveView::ModpackImportProgressModal {
                 modpack_name,
                 step_label: "Starting".into(),
@@ -3255,7 +3226,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
 
         Action::ModpackImported { slug } => {
-            state.running_modpack_imports.remove(&slug);
+            state.jobs.finish(&JobKey::Modpack(slug.clone()));
             state.active_view = ActiveView::InstanceList { selected: 0 };
             vec![Effect::FetchInstances]
         }
@@ -3270,7 +3241,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             //     is stored → map still empty → clear() is idempotent).
             // This is the HIGH-2 regression fix: dispatching ModpackImported{slug:""}
             // would call remove("") which is a no-op against any real-slug key.
-            state.running_modpack_imports.clear();
+            state.jobs.finish_kind(JobKind::Modpack);
             state.active_view = ActiveView::InstanceList { selected: 0 };
             vec![]
         }
@@ -3281,7 +3252,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             log_tail,
         } => {
             // Single-entry in v1: clearing all is correct regardless of slug state.
-            state.running_modpack_imports.clear();
+            state.jobs.finish_kind(JobKind::Modpack);
             state.active_view = ActiveView::ModpackImportFailedModal {
                 modpack_name,
                 error,
@@ -3291,10 +3262,8 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
 
         Action::CancelModpackImport => {
-            // Drain running_modpack_imports and cancel each token.
-            for (_slug, token) in state.running_modpack_imports.drain() {
-                token.cancel();
-            }
+            // Cancel every modpack import job.
+            state.jobs.cancel_kind(JobKind::Modpack);
             state.active_view = ActiveView::InstanceList { selected: 0 };
             vec![Effect::CancelModpackImport]
         }
@@ -3647,7 +3616,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
 
         Action::PackInstalled { slug, kind } => {
-            state.running_pack_jobs.remove(&(slug.clone(), kind));
+            state.jobs.finish(&JobKey::Pack(slug.clone(), kind));
             vec![Effect::FetchInstalledPacks { slug, kind }]
         }
 
@@ -3658,7 +3627,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             version_label,
             error,
         } => {
-            state.running_pack_jobs.remove(&(slug.clone(), kind));
+            state.jobs.finish(&JobKey::Pack(slug.clone(), kind));
             tracing::warn!(?kind, %slug, %error, "PackInstallFailed");
             // Surface to the user. Previously this arm only logged to
             // tracing -- the install would silently revert to the pack
@@ -3725,7 +3694,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                     *transient_status = Some(format!("Drop failed: {error}"));
                 }
             }
-            state.running_pack_jobs.remove(&(slug, kind));
+            state.jobs.finish(&JobKey::Pack(slug, kind));
             vec![]
         }
 
@@ -4266,10 +4235,10 @@ mod tests {
     fn test_cancel_add_account_cancels_token_and_returns_to_list() {
         let mut state = AppState::default();
         let t = CancellationToken::new();
-        state.add_account_cancel = Some(t.clone());
+        state.jobs.start(JobKey::AddAccount, t.clone());
         let _ = update(&mut state, Action::CancelAddAccount);
         assert!(t.is_cancelled());
-        assert!(state.add_account_cancel.is_none());
+        assert!(!state.jobs.is_running(&JobKey::AddAccount));
         assert!(matches!(
             state.active_view,
             ActiveView::AccountsList { selected: 0 }
@@ -4311,8 +4280,8 @@ mod tests {
     #[test]
     fn test_open_loader_picker_blocks_running_instance() {
         let mut s = vanilla_state_with("ti", "1.21.4");
-        s.running_instances
-            .insert("ti".into(), CancellationToken::new());
+        s.jobs
+            .start(JobKey::Launch("ti".into()), CancellationToken::new());
         let _ = update(&mut s, Action::OpenLoaderPicker { slug: "ti".into() });
         // No transition -- instance is running
         assert!(matches!(s.active_view, ActiveView::InstanceList { .. }));
@@ -4582,17 +4551,17 @@ mod tests {
                 token: t.clone(),
             },
         );
-        assert!(s.running_loader_installs.contains_key("ti"));
+        assert!(s.jobs.is_running(&JobKey::Loader("ti".into())));
         assert!(!t.is_cancelled());
     }
 
     #[test]
     fn test_loader_installed_clears_token_and_returns_to_list() {
         let mut s = AppState::default();
-        s.running_loader_installs
-            .insert("ti".into(), CancellationToken::new());
+        s.jobs
+            .start(JobKey::Loader("ti".into()), CancellationToken::new());
         let effects = update(&mut s, Action::LoaderInstalled { slug: "ti".into() });
-        assert!(s.running_loader_installs.is_empty());
+        assert!(s.jobs.none_of(JobKind::Loader));
         assert!(matches!(s.active_view, ActiveView::InstanceList { .. }));
         assert!(matches!(effects.as_slice(), [Effect::FetchInstances]));
     }
@@ -4600,8 +4569,8 @@ mod tests {
     #[test]
     fn test_loader_install_failed_routes_to_failed_modal() {
         let mut s = AppState::default();
-        s.running_loader_installs
-            .insert("ti".into(), CancellationToken::new());
+        s.jobs
+            .start(JobKey::Loader("ti".into()), CancellationToken::new());
         let _ = update(
             &mut s,
             Action::LoaderInstallFailed {
@@ -4612,7 +4581,7 @@ mod tests {
                 log_tail: "GET ...".into(),
             },
         );
-        assert!(s.running_loader_installs.is_empty());
+        assert!(s.jobs.none_of(JobKind::Loader));
         assert!(matches!(
             s.active_view,
             ActiveView::LoaderInstallFailedModal { .. }
@@ -4623,10 +4592,10 @@ mod tests {
     fn test_cancel_loader_install_cancels_token() {
         let mut s = AppState::default();
         let t = CancellationToken::new();
-        s.running_loader_installs.insert("ti".into(), t.clone());
+        s.jobs.start(JobKey::Loader("ti".into()), t.clone());
         let effects = update(&mut s, Action::CancelLoaderInstall { slug: "ti".into() });
         assert!(t.is_cancelled());
-        assert!(s.running_loader_installs.is_empty());
+        assert!(s.jobs.none_of(JobKind::Loader));
         assert!(matches!(
             effects.as_slice(),
             [Effect::CancelLoaderInstall { .. }]
@@ -5020,16 +4989,12 @@ mod tests {
         // PackVersionsFailed must tail into PackInstallFailed (clears running
         // job book-keeping + logs warning); both arms emit no effects.
         let mut state = AppState {
-            running_pack_jobs: {
-                let mut m = std::collections::HashMap::new();
-                m.insert(
-                    ("test-inst".to_string(), PackKind::Resource),
-                    tokio_util::sync::CancellationToken::new(),
-                );
-                m
-            },
             ..AppState::default()
         };
+        state.jobs.start(
+            JobKey::Pack("test-inst".to_string(), PackKind::Resource),
+            tokio_util::sync::CancellationToken::new(),
+        );
         let effects = update(
             &mut state,
             Action::PackVersionsFailed {
@@ -5042,8 +5007,8 @@ mod tests {
         assert!(effects.is_empty());
         assert!(
             !state
-                .running_pack_jobs
-                .contains_key(&("test-inst".to_string(), PackKind::Resource)),
+                .jobs
+                .is_running(&JobKey::Pack("test-inst".to_string(), PackKind::Resource)),
             "PackInstallFailed tail-call must drop the running-job entry"
         );
     }

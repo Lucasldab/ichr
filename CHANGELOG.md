@@ -34,6 +34,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`ModBrowserMove`, `CfBrowserTypeSearch`, `PackBrowserClose`,
   `InstallPackFromBrowser`, ... 26 in all) are replaced by
   `Action::{ModBrowser, CfBrowser, PackBrowser}(BrowserInput)`.
+- **Breaking (library):** background job tracking moved into
+  `ichr::tui::jobs`. `AppState::{running_instances, running_loader_installs,
+  running_mod_jobs, running_modpack_imports, running_pack_jobs,
+  add_account_cancel}` are replaced by one `AppState::jobs` keyed by
+  `JobKey`.
 
 ## [0.3.4] -- 2026-11-05
 

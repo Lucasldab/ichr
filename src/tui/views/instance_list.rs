@@ -4,6 +4,7 @@ use ratatui::widgets::{Cell, Paragraph, Row, Table, TableState};
 use ratatui::Frame;
 
 use crate::tui::app::{ActiveView, AppState};
+use crate::tui::jobs::JobKey;
 
 pub fn render_instance_list(f: &mut Frame, area: Rect, state: &AppState) {
     // Reserve the last row for the active-account footer.
@@ -34,7 +35,7 @@ pub fn render_instance_list(f: &mut Frame, area: Rect, state: &AppState) {
                 }
                 None => "vanilla".to_string(),
             };
-            let last_col = if state.running_instances.contains_key(&m.slug) {
+            let last_col = if state.jobs.is_running(&JobKey::Launch(m.slug.clone())) {
                 Cell::from("running").style(
                     Style::default()
                         .fg(palette.accent.to_color())

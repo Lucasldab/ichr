@@ -41,6 +41,7 @@ use crate::services::{
     clone_instance, create_instance, delete_instance, list_instances, rename_instance, set_group,
 };
 use crate::tasks::{TaskEvent, TaskManager, DEFAULT_MAX_CONCURRENT};
+use crate::tui::jobs::JobKey;
 
 /// Apply the version filter + case-insensitive substring search. Always
 /// excludes `old_beta` and `old_alpha` -- those are out of Phase 2 scope per
@@ -396,7 +397,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
         if let ActiveView::InstanceList { selected } = &state.active_view {
             if let Some(m) = state.instances.get(*selected) {
                 let slug = m.slug.clone();
-                let running = state.running_instances.contains_key(&slug);
+                let running = state.jobs.is_running(&JobKey::Launch(slug.clone()));
                 if kb.matches(ActionKey::LaunchInstance, &kev) {
                     return if running {
                         // T-03-05-01 belt-and-suspenders: ignore launch
@@ -415,7 +416,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
                     };
                 }
                 if kb.matches(ActionKey::OpenLoaderPicker, &kev) {
-                    let installing = state.running_loader_installs.contains_key(&slug);
+                    let installing = state.jobs.is_running(&JobKey::Loader(slug.clone()));
                     return if running || installing {
                         None
                     } else {
@@ -425,7 +426,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
                 if kb.matches(ActionKey::OpenModBrowser, &kev) {
                     // Pitfall 8 (08-RESEARCH.md): silent no-op while a mod
                     // install is in flight.
-                    return if state.running_mod_jobs.contains_key(&slug) {
+                    return if state.jobs.is_running(&JobKey::Mod(slug.clone())) {
                         None
                     } else {
                         Some(Action::OpenModBrowser { slug })
@@ -437,7 +438,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
                 if kb.matches(ActionKey::OpenCfBrowser, &kev) {
                     // Pitfall 1 + 8 inheritance.
                     return if state.cf_api_key_present
-                        && !state.running_mod_jobs.contains_key(&slug)
+                        && !state.jobs.is_running(&JobKey::Mod(slug.clone()))
                     {
                         Some(Action::OpenCfBrowser { slug })
                     } else {
@@ -446,8 +447,8 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
                 }
                 if kb.matches(ActionKey::OpenPackResourceBrowser, &kev) {
                     let in_flight = state
-                        .running_pack_jobs
-                        .contains_key(&(slug.clone(), PackKind::Resource));
+                        .jobs
+                        .is_running(&JobKey::Pack(slug.clone(), PackKind::Resource));
                     return if in_flight {
                         None
                     } else {
@@ -459,8 +460,8 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
                 }
                 if kb.matches(ActionKey::OpenPackShaderBrowser, &kev) {
                     let in_flight = state
-                        .running_pack_jobs
-                        .contains_key(&(slug.clone(), PackKind::Shader));
+                        .jobs
+                        .is_running(&JobKey::Pack(slug.clone(), PackKind::Shader));
                     return if in_flight {
                         None
                     } else {
@@ -486,7 +487,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
         }) => {
             if let ActiveView::InstanceList { selected } = &state.active_view {
                 if let Some(m) = state.instances.get(*selected) {
-                    if state.running_instances.contains_key(&m.slug) {
+                    if state.jobs.is_running(&JobKey::Launch(m.slug.clone())) {
                         return Some(Action::StopInstance {
                             slug: m.slug.clone(),
                         });
@@ -520,7 +521,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
             if let ActiveView::InstanceList { selected } = &state.active_view {
                 if let Some(m) = state.instances.get(*selected) {
                     // T-03-05-02: block deletion of a running instance.
-                    if state.running_instances.contains_key(&m.slug) {
+                    if state.jobs.is_running(&JobKey::Launch(m.slug.clone())) {
                         return None;
                     }
                     return Some(Action::OpenDeleteConfirm {
@@ -1052,9 +1053,7 @@ async fn execute_effects(
             }
 
             Effect::KillProcess { slug } => {
-                if let Some(token) = state.running_instances.get(&slug) {
-                    token.cancel();
-                }
+                state.jobs.request_cancel(&JobKey::Launch(slug.clone()));
             }
 
             Effect::StartDeviceCodeAuth => {
@@ -1896,7 +1895,7 @@ async fn execute_effects(
                         }
                         Err(crate::mods::curseforge::error::CurseForgeError::Cancelled) => {
                             // Silent -- the cancel path already pruned
-                            // running_mod_jobs (if applicable). Phase 6/8 precedent.
+                            // `JobKey::Mod` jobs (if applicable). Phase 6/8 precedent.
                             let _ = tx.send(Action::CfModInstalled { slug, mod_id }).await;
                         }
                         Err(
@@ -2015,7 +2014,7 @@ async fn execute_effects(
                             // HIGH-2 regression fix: dispatch ModpackImportCancelled
                             // (NOT ModpackImported{slug:""}, which would call remove("")
                             // -- a no-op against the real-slug HashMap key, leaving a
-                            // stale CancellationToken in running_modpack_imports).
+                            // stale CancellationToken in `JobKey::Modpack` jobs).
                             // The dedicated ModpackImportCancelled arm calls clear()
                             // regardless of which slug was assigned before cancel.
                             let _ = tx.send(Action::ModpackImportCancelled).await;
