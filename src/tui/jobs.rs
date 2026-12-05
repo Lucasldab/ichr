@@ -39,10 +39,14 @@ pub enum JobKey {
     Mod(String),
     /// A modpack import creating the instance `slug`.
     Modpack(String),
-    /// A resource / shader pack install into the instance `slug`. The pack
-    /// install effects do not report a token yet, so nothing starts this
-    /// job today and the browser guard on it never fires.
-    Pack(String, PackKind),
+    /// A resource / shader pack install into the instance `slug`, one per
+    /// pack (`project`: the Modrinth project id, or the dropped file's path)
+    /// so several packs can install at once. The reducer starts it when the
+    /// install is requested; every way the install ends finishes it. Its
+    /// token is only cancelled through [`Jobs::cancel`], which forgets the
+    /// job too, so a cancelled install cannot leave the guard stuck even
+    /// though the task manager drops a cancelled body before it can report.
+    Pack(String, PackKind, String),
     /// The device-code sign-in for a new account.
     AddAccount,
 }
@@ -84,6 +88,13 @@ impl Jobs {
 
     pub fn is_running(&self, key: &JobKey) -> bool {
         self.tokens.contains_key(key)
+    }
+
+    /// True when any pack install of `kind` is running for the instance `slug`.
+    pub fn any_pack(&self, slug: &str, kind: PackKind) -> bool {
+        self.tokens
+            .keys()
+            .any(|k| matches!(k, JobKey::Pack(s, k2, _) if s == slug && *k2 == kind))
     }
 
     /// True when no job of `kind` is running.
@@ -177,12 +188,30 @@ mod tests {
         let mut jobs = Jobs::default();
         jobs.start(launch("a"), CancellationToken::new());
         assert!(!jobs.is_running(&JobKey::Mod("a".into())));
-        assert!(!jobs.is_running(&JobKey::Pack("a".into(), PackKind::Resource)));
+        assert!(!jobs.any_pack("a", PackKind::Resource));
         jobs.start(
-            JobKey::Pack("a".into(), PackKind::Shader),
+            JobKey::Pack("a".into(), PackKind::Shader, "p".into()),
             CancellationToken::new(),
         );
-        assert!(!jobs.is_running(&JobKey::Pack("a".into(), PackKind::Resource)));
+        assert!(!jobs.any_pack("a", PackKind::Resource));
+        assert!(jobs.any_pack("a", PackKind::Shader));
+        assert!(!jobs.any_pack("b", PackKind::Shader));
+    }
+
+    #[test]
+    fn pack_guard_holds_until_the_last_pack_of_the_kind_finishes() {
+        let mut jobs = Jobs::default();
+        let one = JobKey::Pack("a".into(), PackKind::Resource, "one".into());
+        let two = JobKey::Pack("a".into(), PackKind::Resource, "two".into());
+        jobs.start(one.clone(), CancellationToken::new());
+        jobs.start(two.clone(), CancellationToken::new());
+        jobs.finish(&one);
+        assert!(
+            jobs.any_pack("a", PackKind::Resource),
+            "two is still installing"
+        );
+        jobs.finish(&two);
+        assert!(!jobs.any_pack("a", PackKind::Resource));
     }
 
     #[test]

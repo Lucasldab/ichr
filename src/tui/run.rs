@@ -375,9 +375,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
                     };
                 }
                 if kb.matches(ActionKey::OpenPackResourceBrowser, &kev) {
-                    let in_flight = state
-                        .jobs
-                        .is_running(&JobKey::Pack(slug.clone(), PackKind::Resource));
+                    let in_flight = state.jobs.any_pack(&slug, PackKind::Resource);
                     return if in_flight {
                         None
                     } else {
@@ -388,9 +386,7 @@ fn map_instance_list_event(ev: CtEvent, state: &AppState) -> Option<Action> {
                     };
                 }
                 if kb.matches(ActionKey::OpenPackShaderBrowser, &kev) {
-                    let in_flight = state
-                        .jobs
-                        .is_running(&JobKey::Pack(slug.clone(), PackKind::Shader));
+                    let in_flight = state.jobs.any_pack(&slug, PackKind::Shader);
                     return if in_flight {
                         None
                     } else {

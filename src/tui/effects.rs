@@ -1432,33 +1432,42 @@ impl EffectRunner {
                     });
                 }
 
-                Effect::DropInstallPack { slug, kind, path } => {
+                Effect::DropInstallPack {
+                    slug,
+                    kind,
+                    path,
+                    token,
+                } => {
                     let paths2 = paths.clone();
                     let tx = action_tx.clone();
-                    let token = tokio_util::sync::CancellationToken::new();
-                    let token2 = token.clone();
                     tokio::spawn(async move {
+                        let project = path.display().to_string();
                         match crate::packs::install::drop_pack_from_path(
-                            &paths2, &slug, kind, &path, &token2,
+                            &paths2, &slug, kind, &path, &token,
                         )
                         .await
                         {
                             Ok(_outcome) => {
-                                let _ = tx.send(Action::PackInstalled { slug, kind }).await;
+                                let _ = tx
+                                    .send(Action::PackInstalled {
+                                        slug,
+                                        kind,
+                                        project,
+                                    })
+                                    .await;
                             }
                             Err(e) => {
                                 let _ = tx
                                     .send(Action::PackDropFailed {
                                         slug,
                                         kind,
+                                        project,
                                         error: e.to_string(),
                                     })
                                     .await;
                             }
                         }
                     });
-                    // Suppress unused token warning -- it's a handle for future cancel support.
-                    let _ = token;
                 }
 
                 Effect::InstallPackFromModrinth {
@@ -1499,6 +1508,14 @@ impl EffectRunner {
                     let version_label_task = version.version_number.clone();
                     task_manager.spawn_task(job_id, move |_task_tx, token| async move {
                     let slug = slug_task;
+                    let _ = tx
+                        .send(Action::PackInstallStarted {
+                            slug: slug.clone(),
+                            kind,
+                            project: project_id_task.clone(),
+                            token: token.clone(),
+                        })
+                        .await;
                     match svc
                         .install_modrinth(
                             &paths2,
@@ -1515,16 +1532,30 @@ impl EffectRunner {
                         .await
                     {
                         Ok(_row) => {
-                            let _ = tx.send(Action::PackInstalled { slug, kind }).await;
+                            let _ = tx
+                                .send(Action::PackInstalled {
+                                    slug,
+                                    kind,
+                                    project: project_id_task,
+                                })
+                                .await;
                         }
                         Err(crate::packs::error::PackError::Cancelled) => {
                             tracing::info!(%slug, ?kind, %project_id_task, "pack install cancelled");
+                            let _ = tx
+                                .send(Action::PackInstallCancelled {
+                                    slug,
+                                    kind,
+                                    project: project_id_task,
+                                })
+                                .await;
                         }
                         Err(e) => {
                             let _ = tx
                                 .send(Action::PackInstallFailed {
                                     slug,
                                     kind,
+                                    project: project_id_task,
                                     pack_title: project_title_task,
                                     version_label: version_label_task,
                                     error: e.to_string(),

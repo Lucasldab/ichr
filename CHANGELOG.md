@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   change only the on-screen hints; the browsers still answered to `/`, `v`
   and `l`. They now answer to the configured keys, and a punctuation
   binding such as `"?"` matches whether or not the terminal reports Shift.
+- **The resource / shader pack browser keys wait for a running install.**
+  `R` / `S` were meant to stay shut while a pack install for that instance
+  runs, but nothing recorded pack installs, so the guard never fired. Each
+  install is now tracked from the moment it is requested until it ends
+  (installed, failed or cancelled), per pack, so several packs can still
+  install at once; pressing Enter again on a pack that is already
+  installing does nothing.
 
 ### Changed
 

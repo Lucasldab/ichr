@@ -3298,12 +3298,11 @@ fn test_pack_browser_search_loaded_with_mismatched_kind_does_not_overwrite() {
 fn test_pack_installed_action_clears_running_pack_jobs_entry() {
     let mut s = AppState::default();
     s.jobs.start(
-        JobKey::Pack("foo".into(), PackKind::Resource),
+        JobKey::Pack("foo".into(), PackKind::Resource, "proj".into()),
         CancellationToken::new(),
     );
     assert!(
-        s.jobs
-            .is_running(&JobKey::Pack("foo".into(), PackKind::Resource)),
+        s.jobs.any_pack("foo", PackKind::Resource),
         "precondition: the pack job is running"
     );
     let _ = update(
@@ -3311,6 +3310,7 @@ fn test_pack_installed_action_clears_running_pack_jobs_entry() {
         Action::PackInstalled {
             slug: "foo".into(),
             kind: PackKind::Resource,
+            project: "proj".into(),
         },
     );
     assert!(

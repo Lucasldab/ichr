@@ -947,15 +947,32 @@ pub enum Action {
     ConfirmUninstallPack,
     /// `n`/Esc on UninstallPackConfirm.
     CancelUninstallPack,
-    /// Pack installed successfully (drop or Modrinth).
+    /// A Modrinth pack install's task is running: swaps its cancellation
+    /// token into the pack job the reducer started on request.
+    PackInstallStarted {
+        slug: String,
+        kind: PackKind,
+        project: String,
+        token: CancellationToken,
+    },
+    /// Pack installed successfully (drop or Modrinth). `project` names the
+    /// pack job ([`JobKey::Pack`]) to finish, as do the other pack-install ends.
     PackInstalled {
         slug: String,
         kind: PackKind,
+        project: String,
+    },
+    /// A pack install was cancelled (shutdown): only finishes its job.
+    PackInstallCancelled {
+        slug: String,
+        kind: PackKind,
+        project: String,
     },
     /// Pack install failed (Modrinth path).
     PackInstallFailed {
         slug: String,
         kind: PackKind,
+        project: String,
         /// User-facing project title for the failure modal heading.
         /// Empty string is acceptable for tail-routed cases (e.g. version
         /// fetch failures where the title is unknown); the modal renders
@@ -973,6 +990,7 @@ pub enum Action {
     PackDropFailed {
         slug: String,
         kind: PackKind,
+        project: String,
         error: String,
     },
     /// Pack uninstalled successfully.
@@ -1230,11 +1248,13 @@ pub enum Effect {
         slug: String,
         kind: PackKind,
     },
-    /// Copy-install a pack from a local file path.
+    /// Copy-install a pack from a local file path. `token` is the pack
+    /// job's, started by the reducer.
     DropInstallPack {
         slug: String,
         kind: PackKind,
         path: std::path::PathBuf,
+        token: CancellationToken,
     },
     /// Download + install a pack from a Modrinth version record.
     InstallPackFromModrinth {
@@ -3376,7 +3396,19 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                     kind,
                     browser: SearchBrowser::new(slug.clone()),
                 };
-                vec![Effect::DropInstallPack { slug, kind, path }]
+                let job = JobKey::Pack(slug.clone(), kind, path.display().to_string());
+                if state.jobs.is_running(&job) {
+                    tracing::info!(%slug, ?kind, path = %path.display(), "pack already installing");
+                    return vec![];
+                }
+                let token = CancellationToken::new();
+                state.jobs.start(job, token.clone());
+                vec![Effect::DropInstallPack {
+                    slug,
+                    kind,
+                    path,
+                    token,
+                }]
             } else {
                 // Empty buffer -- set error message.
                 if let ActiveView::PackDropPathInput { error, .. } = &mut state.active_view {
@@ -3612,19 +3644,52 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             vec![Effect::FetchInstalledPacks { slug, kind }]
         }
 
-        Action::PackInstalled { slug, kind } => {
-            state.jobs.finish(&JobKey::Pack(slug.clone(), kind));
+        Action::PackInstallStarted {
+            slug,
+            kind,
+            project,
+            token,
+        } => {
+            let job = JobKey::Pack(slug, kind, project);
+            // Only while the job is still tracked: an end already reported
+            // must not be resurrected by a late start message.
+            if state.jobs.is_running(&job) {
+                state.jobs.start(job, token);
+            }
+            vec![]
+        }
+
+        Action::PackInstalled {
+            slug,
+            kind,
+            project,
+        } => {
+            state
+                .jobs
+                .finish(&JobKey::Pack(slug.clone(), kind, project));
             vec![Effect::FetchInstalledPacks { slug, kind }]
+        }
+
+        Action::PackInstallCancelled {
+            slug,
+            kind,
+            project,
+        } => {
+            state.jobs.finish(&JobKey::Pack(slug, kind, project));
+            vec![]
         }
 
         Action::PackInstallFailed {
             slug,
             kind,
+            project,
             pack_title,
             version_label,
             error,
         } => {
-            state.jobs.finish(&JobKey::Pack(slug.clone(), kind));
+            state
+                .jobs
+                .finish(&JobKey::Pack(slug.clone(), kind, project));
             tracing::warn!(?kind, %slug, %error, "PackInstallFailed");
             // Surface to the user. Previously this arm only logged to
             // tracing -- the install would silently revert to the pack
@@ -3679,7 +3744,12 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             }
         }
 
-        Action::PackDropFailed { slug, kind, error } => {
+        Action::PackDropFailed {
+            slug,
+            kind,
+            project,
+            error,
+        } => {
             // Surface error as transient status if currently viewing pack browser.
             if let ActiveView::PackBrowser { .. } | ActiveView::InstalledPacksList { .. } =
                 &state.active_view
@@ -3691,7 +3761,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                     *transient_status = Some(format!("Drop failed: {error}"));
                 }
             }
-            state.jobs.finish(&JobKey::Pack(slug, kind));
+            state.jobs.finish(&JobKey::Pack(slug, kind, project));
             vec![]
         }
 
@@ -3772,9 +3842,17 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             project_title,
             version,
         } => {
-            // Hand off to the existing install effect (run.rs:1891). This arm
-            // is the second hop of the pack install chain -- the auto-pick
-            // happens in the `Effect::FetchPackVersions` handler in run.rs.
+            // Second hop of the pack install chain (the auto-pick happens in
+            // the `Effect::FetchPackVersions` handler). The job starts here,
+            // on request, so a second Enter on the same pack while the first
+            // install runs is refused and the R/S guard sees it at once; the
+            // task swaps in its own token via PackInstallStarted.
+            let job = JobKey::Pack(slug.clone(), kind, project_id.clone());
+            if state.jobs.is_running(&job) {
+                tracing::info!(%slug, ?kind, %project_id, "pack already installing");
+                return vec![];
+            }
+            state.jobs.start(job, CancellationToken::new());
             vec![Effect::InstallPackFromModrinth {
                 slug,
                 kind,
@@ -3788,13 +3866,13 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         Action::PackVersionsFailed {
             slug,
             kind,
-            project_id: _,
+            project_id,
             message,
         } => {
             // Tail-route to the existing PackInstallFailed arm so the failure
-            // UI surfaces uniformly. project_id is dropped; PackInstallFailed
-            // does not carry it (the active PackBrowser view supplies context
-            // via slug + kind alone). pack_title/version_label are unknown
+            // UI surfaces uniformly. No pack job exists yet (it starts at
+            // AutoStartPackInstall), so the finish there is a no-op.
+            // pack_title/version_label are unknown
             // at this stage (the version list never resolved), so the modal
             // falls back to "(unknown pack)" / "".
             update(
@@ -3802,6 +3880,7 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                 Action::PackInstallFailed {
                     slug,
                     kind,
+                    project: project_id,
                     pack_title: String::new(),
                     version_label: String::new(),
                     error: message,
@@ -4975,6 +5054,126 @@ mod tests {
             }
             other => panic!("expected InstallPackFromModrinth, got {other:?}"),
         }
+
+        // The request itself starts the pack job: the R/S guard holds and a
+        // second Enter on the same pack is refused.
+        assert!(state.jobs.any_pack("test-inst", PackKind::Resource));
+        let again = update(
+            &mut state,
+            Action::AutoStartPackInstall {
+                slug: "test-inst".into(),
+                kind: PackKind::Resource,
+                project_id: "w0TnApzs".into(),
+                project_slug: "faithful-32x".into(),
+                project_title: "Faithful 32x".into(),
+                version: version.clone(),
+            },
+        );
+        assert!(again.is_empty(), "same pack already installing");
+
+        // The task swaps in its own token; the guard stays until the end.
+        let task_token = tokio_util::sync::CancellationToken::new();
+        update(
+            &mut state,
+            Action::PackInstallStarted {
+                slug: "test-inst".into(),
+                kind: PackKind::Resource,
+                project: "w0TnApzs".into(),
+                token: task_token.clone(),
+            },
+        );
+        assert!(state.jobs.cancel(&JobKey::Pack(
+            "test-inst".into(),
+            PackKind::Resource,
+            "w0TnApzs".into()
+        )));
+        assert!(task_token.is_cancelled(), "the job holds the task's token");
+        assert!(!state.jobs.any_pack("test-inst", PackKind::Resource));
+    }
+
+    fn pack_job(project: &str) -> JobKey {
+        JobKey::Pack("test-inst".into(), PackKind::Resource, project.into())
+    }
+
+    #[test]
+    fn every_pack_install_end_releases_the_guard() {
+        let ends = [
+            Action::PackInstalled {
+                slug: "test-inst".into(),
+                kind: PackKind::Resource,
+                project: "p".into(),
+            },
+            Action::PackInstallCancelled {
+                slug: "test-inst".into(),
+                kind: PackKind::Resource,
+                project: "p".into(),
+            },
+            Action::PackInstallFailed {
+                slug: "test-inst".into(),
+                kind: PackKind::Resource,
+                project: "p".into(),
+                pack_title: String::new(),
+                version_label: String::new(),
+                error: "boom".into(),
+            },
+            Action::PackDropFailed {
+                slug: "test-inst".into(),
+                kind: PackKind::Resource,
+                project: "p".into(),
+                error: "boom".into(),
+            },
+        ];
+        for end in ends {
+            let label = format!("{end:?}");
+            let mut state = AppState::default();
+            state
+                .jobs
+                .start(pack_job("p"), tokio_util::sync::CancellationToken::new());
+            update(&mut state, end);
+            assert!(
+                !state.jobs.any_pack("test-inst", PackKind::Resource),
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_late_start_does_not_resurrect_a_finished_pack_job() {
+        let mut state = AppState::default();
+        update(
+            &mut state,
+            Action::PackInstallStarted {
+                slug: "test-inst".into(),
+                kind: PackKind::Resource,
+                project: "p".into(),
+                token: tokio_util::sync::CancellationToken::new(),
+            },
+        );
+        assert!(!state.jobs.is_running(&pack_job("p")));
+    }
+
+    #[test]
+    fn a_dropped_pack_install_holds_the_guard_until_it_ends() {
+        let mut state = AppState {
+            active_view: ActiveView::PackDropPathInput {
+                slug: "test-inst".into(),
+                kind: PackKind::Resource,
+                buffer: "/tmp/pack.zip".into(),
+                error: None,
+            },
+            ..AppState::default()
+        };
+        let effects = update(&mut state, Action::PackDropPathSubmit);
+        let token = match &effects[..] {
+            [Effect::DropInstallPack { path, token, .. }] => {
+                assert_eq!(path, std::path::Path::new("/tmp/pack.zip"));
+                token.clone()
+            }
+            other => panic!("expected DropInstallPack, got {other:?}"),
+        };
+        assert!(state.jobs.any_pack("test-inst", PackKind::Resource));
+        assert!(state.jobs.cancel(&pack_job("/tmp/pack.zip")));
+        assert!(token.is_cancelled(), "the effect got the job's own token");
     }
 
     #[test]
@@ -4985,7 +5184,11 @@ mod tests {
             ..AppState::default()
         };
         state.jobs.start(
-            JobKey::Pack("test-inst".to_string(), PackKind::Resource),
+            JobKey::Pack(
+                "test-inst".to_string(),
+                PackKind::Resource,
+                "w0TnApzs".into(),
+            ),
             tokio_util::sync::CancellationToken::new(),
         );
         let effects = update(
@@ -4999,9 +5202,7 @@ mod tests {
         );
         assert!(effects.is_empty());
         assert!(
-            !state
-                .jobs
-                .is_running(&JobKey::Pack("test-inst".to_string(), PackKind::Resource)),
+            !state.jobs.any_pack("test-inst", PackKind::Resource),
             "PackInstallFailed tail-call must drop the running-job entry"
         );
     }
