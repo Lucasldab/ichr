@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] -- unreleased
+
+### Fixed
+
+- **CurseForge searches can start with `v`, `l`, `j` or `k`.** The
+  CurseForge browser still treated those letters as commands while the
+  query was empty. It now has the same vim-style modes as the Modrinth
+  browsers: `/` starts a search, Esc leaves it.
+
+### Changed
+
+- **One search browser for mods, packs and CurseForge.** Modes, keys,
+  selection, scrolling, filter chips and layout live in `ichr::tui::browser`;
+  the three browsers are adapters over it.
+- **Breaking (library):** `ActiveView::{ModBrowser, CfBrowser, PackBrowser}`
+  now hold a `SearchBrowser`, and the per-browser key actions
+  (`ModBrowserMove`, `CfBrowserTypeSearch`, `PackBrowserClose`,
+  `InstallPackFromBrowser`, ... 26 in all) are replaced by
+  `Action::{ModBrowser, CfBrowser, PackBrowser}(BrowserInput)`.
+
 ## [0.3.4] -- 2026-11-05
 
 ### Changed
