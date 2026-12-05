@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CurseForge browser still treated those letters as commands while the
   query was empty. It now has the same vim-style modes as the Modrinth
   browsers: `/` starts a search, Esc leaves it.
+- **The CurseForge loader chip filters the search.** Setting it to "any"
+  used to change only the chip's label; results stayed limited to the
+  instance's loader.
 
 ### Changed
 

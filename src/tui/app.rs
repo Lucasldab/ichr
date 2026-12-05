@@ -3015,9 +3015,9 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             // chain): cache the detail on the CfBrowser detail AND emit
             // Effect::ListCfFiles to populate the file picker.
             let mod_id = detail.id;
-            // Filters come from the open browser's chips.
+            // The MC filter follows the chip; the loader stays the instance's.
             let (mc, loader) = match &state.active_view {
-                ActiveView::CfBrowser(b) => cf_filters(&state.instances, b),
+                ActiveView::CfBrowser(b) => cf_filters(&state.instances, b, false),
                 _ => (None, None),
             };
             if let ActiveView::CfBrowser(b) = &mut state.active_view {
@@ -3965,24 +3965,27 @@ fn update_mod_browser(state: &mut AppState, input: BrowserInput) -> Vec<Effect> 
     }
 }
 
-/// CurseForge (mc, modLoaderType) filters for the browser's chips. The
-/// loader chip only changes its label: searches and file lists keep the
-/// instance loader either way, as the browser always has.
+/// CurseForge (mc, modLoaderType) filters for the browser's chips. Each
+/// chip set to "any" drops its filter. `loader_chip` is false for the file
+/// list, which keeps the instance loader so a jar for another loader cannot
+/// be installed.
 fn cf_filters(
     instances: &[InstanceManifest],
     b: &CfSearchBrowser,
+    loader_chip: bool,
 ) -> (Option<String>, Option<i32>) {
     let inst = find_instance(instances, &b.slug);
     let mc = inst
         .filter(|_| !b.filters.mc_any)
         .map(|m| m.mc_version_id.clone());
     let loader = inst
+        .filter(|_| !(loader_chip && b.filters.loader_any))
         .and_then(|m| crate::mods::curseforge::filter::curseforge_loader_type(m.loader.as_ref()));
     (mc, loader)
 }
 
 fn cf_search_effect(instances: &[InstanceManifest], b: &CfSearchBrowser) -> Effect {
-    let (mc, loader) = cf_filters(instances, b);
+    let (mc, loader) = cf_filters(instances, b, true);
     Effect::SearchCurseForge {
         slug: b.slug.clone(),
         query: b.search.clone(),

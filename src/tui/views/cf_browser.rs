@@ -162,6 +162,42 @@ mod tests {
         assert!(matches!(s.active_view, ActiveView::InstanceList { .. }));
     }
 
+    /// Regression: the loader chip used to change only its label; the
+    /// search kept the instance loader either way.
+    #[test]
+    fn loader_chip_drives_the_search_filter() {
+        use crate::domain::instance::ModloaderKind;
+        use crate::domain::InstanceManifest;
+        use crate::loader::types::LoaderInfo;
+        use crate::tui::app::Effect;
+
+        let mut inst = InstanceManifest::new("foo".into(), "foo".into(), "1.20.1".into());
+        inst.loader = Some(LoaderInfo {
+            kind: ModloaderKind::Fabric,
+            version: "0.15.0".into(),
+            version_id: "fabric-loader-0.15.0-1.20.1".into(),
+        });
+        let mut s = AppState {
+            instances: vec![inst],
+            ..state()
+        };
+        let search_loader = |effects: Vec<Effect>| match effects.as_slice() {
+            [Effect::SearchCurseForge { loader, mc, .. }] => {
+                assert_eq!(mc.as_deref(), Some("1.20.1"));
+                *loader
+            }
+            other => panic!("expected SearchCurseForge, got {other:?}"),
+        };
+        let toggle = Action::CfBrowser(BrowserInput::ToggleLoaderFilter);
+
+        let effects = update(&mut s, toggle.clone());
+        assert!(browser(&s).filters.loader_any);
+        assert_eq!(search_loader(effects), None, "any loader: no filter");
+
+        let effects = update(&mut s, toggle);
+        assert_eq!(search_loader(effects), Some(4), "back to Fabric (4)");
+    }
+
     #[test]
     fn enter_fetches_the_selected_mod() {
         let mut s = state();
