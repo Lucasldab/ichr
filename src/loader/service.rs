@@ -25,11 +25,6 @@ use crate::mojang::cache::{atomic_write, verify_sha1};
 use crate::persistence::paths::AppPaths;
 use crate::tasks::TaskEvent;
 
-/// Re-attach is the on-disk state where the loader version JSON exists AND
-/// every library is present in `libraries/`. We skip steps 1-3 of install
-/// in that case (Open Question 1 lock-in from 06-RESEARCH.md).
-const _OPEN_Q1_REATTACH_LOCK: () = ();
-
 #[derive(Debug)]
 pub struct LoaderService {
     fabric: FabricMetaClient,
